@@ -91,4 +91,30 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
         $this->assertNotSame($scoped, $ioc->getService('scoped'));
         $this->assertSame($singleton, $ioc->getService('singleton'));
     }
+
+    public function testFirstContainerClearsScopedInstancesProvidersSet() : void
+    {
+        $provider = new FakeProvider(
+            function (ServiceRegistry $services) : void {
+                $services->setInstance(
+                    'scoped',
+                    new FakeService(),
+                    ServiceLifetime::SCOPED,
+                );
+
+                $services->setInstance(
+                    'singleton',
+                    new FakeService(),
+                    ServiceLifetime::SINGLETON,
+                );
+            },
+        );
+
+        $registry = new Registry();
+        $factory = new ContainerFactory($registry, $provider);
+        $ioc = $factory->newContainer();
+        $this->assertFalse($registry->hasInstance('scoped'));
+        $this->assertFalse($ioc->hasService('scoped'));
+        $this->assertTrue($ioc->hasService('singleton'));
+    }
 }

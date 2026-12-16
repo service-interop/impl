@@ -33,7 +33,7 @@ class AppProvider implements ServiceProvider
 
         $services->getDefinition(UserRepository::class)
             ->setFactory(fn (IocContainer $ioc) : UserRepository => new UserRepository(
-                $ioc->getService(PDO::class),
+                $this->getTypedServiceOrThrow($ioc, PDO::class),
             ));
 
         // an extender gets the container, then the service
@@ -44,8 +44,30 @@ class AppProvider implements ServiceProvider
 
         $services->setAlias('users', UserRepository::class);
     }
+
+    /**
+     * @template T of object
+     * @param class-string<T> $class
+     * @return T
+     */
+    protected function getTypedServiceOrThrow(
+        IocContainer $ioc,
+        string $class,
+    ) : object
+    {
+        $service = $ioc->getService($class);
+
+        if (! $service instanceof $class) {
+            throw new \RuntimeException("Service '{$class}' is not a {$class}");
+        }
+
+        return $service;
+    }
 }
 ```
+
+`getService()` returns `object`, so the factory asks through a helper that
+checks the class before passing the service to a typed parameter.
 
 Give the providers to a `ContainerFactory`, which runs them once, and ask it
 for a container for each request:
@@ -63,8 +85,11 @@ $logger = $ioc->getService(Logger::class);
 
 A definition's lifetime decides which calls share the service it builds:
 
-- `SCOPED`, the default: calls to the same container. Each `newContainer()`
-  call clears these instances, so the next request builds its own.
+- `SCOPED`, the default: calls to any container from the same factory, until
+  the next `newContainer()` call clears these instances so the next request
+  builds its own. The first `newContainer()` call also clears a `SCOPED`
+  instance that a provider sets, so a provider sets an instance meant for every
+  request as `SINGLETON`.
 - `SINGLETON`: calls to any container from the same factory.
 - `TRANSIENT`: none; each `getService()` call builds a new one.
 
@@ -77,8 +102,10 @@ constructor arguments, extend `Definition` and override `newInstanceOf()`,
 and extend `Registry` to return that class from `newDefinition()`.
 
 The registry and definitions throw a `ServiceException`. A container that
-cannot return a service throws a `ContainerException`, with the cause as its
-previous exception:
+cannot return a service throws an `IocThrowable`. One thrown while building the
+service, such as from a dependency, passes through as it is; any other failure
+comes as a `ContainerException` with the cause as its previous exception. A
+circular dependency throws a `ContainerException` that names the path:
 
 ```php
 use IocInterop\Interface\IocThrowable;

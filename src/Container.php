@@ -43,7 +43,9 @@ class Container implements IocContainer
         }
 
         return $this->isInstantiable(
-            $definition->hasClass() ? $definition->getClass() : $serviceName,
+            $definition->hasClass()
+                ? $definition->getClass()
+                : $definition->getServiceName(),
         );
     }
 

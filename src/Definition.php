@@ -13,6 +13,7 @@ use ServiceInterop\Interface\ServiceTypeAliases;
  * @phpstan-import-type service_extender_callable from ServiceTypeAliases
  * @phpstan-import-type service_factory_callable from ServiceTypeAliases
  * @phpstan-import-type service_lifetime_string from ServiceTypeAliases
+ * @phpstan-import-type service_name_string from ServiceTypeAliases
  */
 class Definition implements ServiceDefinition
 {
@@ -36,6 +37,9 @@ class Definition implements ServiceDefinition
      */
     protected string $lifetime = ServiceLifetime::SCOPED;
 
+    /**
+     * @param service_name_string $serviceName
+     */
     public function __construct(protected string $serviceName)
     {
     }
@@ -212,7 +216,10 @@ class Definition implements ServiceDefinition
     protected function instantiate(IocContainer $ioc) : object
     {
         if ($this->factory === null) {
-            return $this->newInstanceOf($ioc, $this->class ?? $this->serviceName);
+            return $this->newInstanceOf(
+                $ioc,
+                $this->class ?? $this->getServiceName(),
+            );
         }
 
         $service = $this->callFactory($this->factory, $ioc);

@@ -282,6 +282,51 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->container->hasService('bar'));
     }
 
+    public function testHasServiceForDefinitionUnderAnotherKey() : void
+    {
+        // with no class set, the definition's own name is the class
+        $this->registry
+            ->setDefinition(
+                'bar.label',
+                $this->registry->newDefinition(FakeService::class),
+            );
+
+        $this->registry->setAlias('log', 'bar.label');
+        $this->assertTrue($this->container->hasService('bar.label'));
+        $this->assertTrue($this->container->hasService('log'));
+
+        $this->assertInstanceOf(
+            FakeService::class,
+            $this->container->getService('bar.label'),
+        );
+
+        $this->registry
+            ->setDefinition(
+                'baz.label',
+                $this->registry->newDefinition(FakeAbstractService::class),
+            );
+
+        $this->assertFalse($this->container->hasService('baz.label'));
+    }
+
+    public function testHasServiceAgreesWithOverriddenServiceName() : void
+    {
+        $definition = new class ('not-a-class') extends Definition {
+            public function getServiceName() : string
+            {
+                return FakeService::class;
+            }
+        };
+
+        $this->registry->setDefinition('foo', $definition);
+        $this->assertTrue($this->container->hasService('foo'));
+
+        $this->assertInstanceOf(
+            FakeService::class,
+            $this->container->getService('foo'),
+        );
+    }
+
     public function testHasServiceUnknownLeavesNoDefinition() : void
     {
         $this->assertFalse($this->container->hasService('db.replica'));
