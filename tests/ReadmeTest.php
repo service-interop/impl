@@ -1,0 +1,82 @@
+<?php
+declare(strict_types=1);
+
+namespace ServiceInterop\Impl;
+
+use ReflectionProperty;
+
+class ReadmeTest extends \PHPUnit\Framework\TestCase
+{
+    public function testExamplesParse() : void
+    {
+        $examples = $this->examples();
+        $this->assertNotEmpty($examples);
+
+        foreach ($examples as $example) {
+            // throws a ParseError on a syntax error
+            $this->assertNotEmpty(token_get_all("<?php\n" . $example, TOKEN_PARSE));
+        }
+    }
+
+    public function testExamplesRun() : void
+    {
+        // the classes the examples assume
+        eval(
+            <<<'PHP'
+            class Logger
+            {
+                public string $level = 'info';
+            }
+
+            class UserRepository
+            {
+                public function __construct(public PDO $pdo)
+                {
+                }
+            }
+            PHP
+        );
+
+        $code = implode("\n", $this->examples())
+            . "\nreturn [\$containerFactory, \$ioc, \$users, \$logger];";
+
+        $result = eval($code);
+
+        $this->assertIsArray($result);
+        [$containerFactory, $ioc, $users, $logger] = $result;
+
+        $this->assertInstanceOf(ContainerFactory::class, $containerFactory);
+        $this->assertInstanceOf(Container::class, $ioc);
+        $this->assertIsObject($users);
+        $this->assertSame('UserRepository', $users::class);
+        $this->assertIsObject($logger);
+        $this->assertSame('Logger', $logger::class);
+
+        $level = (new ReflectionProperty($logger, 'level'))->getValue($logger);
+        $this->assertSame('debug', $level);
+
+        // SCOPED within one container, SINGLETON across containers
+        $this->assertSame($users, $ioc->getService('UserRepository'));
+        $nextUsers = $containerFactory->newContainer()->getService('users');
+        $this->assertNotSame($users, $nextUsers);
+
+        $this->assertSame(
+            (new ReflectionProperty($users, 'pdo'))->getValue($users),
+            (new ReflectionProperty($nextUsers, 'pdo'))->getValue($nextUsers),
+        );
+    }
+
+    /**
+     * @return string[]
+     */
+    protected function examples() : array
+    {
+        $readme = (string) file_get_contents(
+            dirname(__DIR__) . DIRECTORY_SEPARATOR . 'README.md',
+        );
+
+        preg_match_all('/```php\n(.*?)```/s', $readme, $matches);
+
+        return $matches[1];
+    }
+}

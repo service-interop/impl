@@ -1,0 +1,30 @@
+<?php
+declare(strict_types=1);
+
+namespace ServiceInterop\Impl;
+
+use IocInterop\Interface\IocThrowable;
+use RuntimeException;
+use Throwable;
+
+class ContainerException extends RuntimeException implements IocThrowable
+{
+    public static function cannotGetService(
+        string $serviceName,
+        Throwable $previous,
+    ) : self
+    {
+        return new self(
+            "Cannot get service '{$serviceName}': {$previous->getMessage()}",
+            previous: $previous,
+        );
+    }
+
+    /**
+     * @param array<array-key> $path
+     */
+    public static function circularDependency(array $path) : self
+    {
+        return new self('Circular service dependency: ' . implode(' -> ', $path));
+    }
+}
