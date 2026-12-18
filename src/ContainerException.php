@@ -20,6 +20,13 @@ class ContainerException extends RuntimeException implements IocThrowable
         );
     }
 
+    public static function aliasedDuringBuild(string $serviceName) : self
+    {
+        return new self(
+            "Service '{$serviceName}' became an alias while it was being built",
+        );
+    }
+
     /**
      * @param array<array-key> $path
      */

@@ -250,6 +250,112 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('baz', $this->registry->getAlias('foo'));
     }
 
+    public function testHasInstanceFollowsAlias() : void
+    {
+        $this->registry
+            ->setInstance('bar', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->registry->setAlias('foo', 'bar');
+        $this->assertTrue($this->registry->hasInstance('foo'));
+    }
+
+    public function testGetInstanceFollowsAlias() : void
+    {
+        $service = new FakeService();
+        $this->registry->setInstance('bar', $service, ServiceLifetime::SCOPED);
+        $this->registry->setAlias('foo', 'bar');
+        $this->assertSame($service, $this->registry->getInstance('foo'));
+    }
+
+    public function testSetInstanceFollowsAlias() : void
+    {
+        $service = new FakeService();
+        $this->registry->setAlias('foo', 'bar');
+        $this->registry->setInstance('foo', $service, ServiceLifetime::SCOPED);
+
+        $this->registry->unsetAlias('foo');
+        $this->assertSame($service, $this->registry->getInstance('bar'));
+        $this->assertFalse($this->registry->hasInstance('foo'));
+    }
+
+    public function testUnsetInstanceFollowsAlias() : void
+    {
+        $this->registry
+            ->setInstance('bar', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->registry->setAlias('foo', 'bar');
+        $this->registry->unsetInstance('foo');
+        $this->assertFalse($this->registry->hasInstance('bar'));
+    }
+
+    public function testHasDefinitionFollowsAlias() : void
+    {
+        $this->registry->setDefinition('bar', new Definition('bar'));
+        $this->registry->setAlias('foo', 'bar');
+        $this->assertTrue($this->registry->hasDefinition('foo'));
+    }
+
+    public function testGetDefinitionFollowsAlias() : void
+    {
+        $this->registry->setAlias('foo', 'bar');
+        $definition = $this->registry->getDefinition('foo');
+
+        $this->assertSame('bar', $definition->getServiceName());
+        $this->assertSame($definition, $this->registry->getDefinition('bar'));
+    }
+
+    public function testNewDefinitionFollowsAlias() : void
+    {
+        $this->registry->setAlias('foo', 'bar');
+
+        $this->assertSame(
+            'bar',
+            $this->registry->newDefinition('foo')->getServiceName(),
+        );
+    }
+
+    public function testSetDefinitionFollowsAlias() : void
+    {
+        $definition = new Definition('bar');
+        $this->registry->setAlias('foo', 'bar');
+        $this->registry->setDefinition('foo', $definition);
+
+        $this->registry->unsetAlias('foo');
+        $this->assertSame($definition, $this->registry->getDefinition('bar'));
+        $this->assertFalse($this->registry->hasDefinition('foo'));
+    }
+
+    public function testUnsetDefinitionFollowsAlias() : void
+    {
+        $this->registry->setDefinition('bar', new Definition('bar'));
+        $this->registry->setAlias('foo', 'bar');
+        $this->registry->unsetDefinition('foo');
+        $this->assertFalse($this->registry->hasDefinition('bar'));
+    }
+
+    public function testUnsetInstancesClearsAnInstanceHiddenByAnAlias() : void
+    {
+        $singleton = new FakeService();
+
+        $this->registry
+            ->setInstance('a', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->registry->setInstance('b', $singleton, ServiceLifetime::SINGLETON);
+        $this->registry->setAlias('a', 'b');
+
+        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
+        $this->assertSame($singleton, $this->registry->getInstance('b'));
+
+        $this->registry->unsetAlias('a');
+        $this->assertFalse($this->registry->hasInstance('a'));
+
+        // the lifetime went with it, so a new lifetime does not conflict
+        $this->registry
+            ->setInstance('a', new FakeService(), ServiceLifetime::SINGLETON);
+
+        $this->assertTrue($this->registry->hasInstance('a'));
+    }
+
     public function testNumericServiceNames() : void
     {
         $service = new FakeService();

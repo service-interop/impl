@@ -106,13 +106,15 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $this->registry->setAlias('foo', FakeService::class);
         $service = $this->container->getService('foo');
-        $this->assertTrue($this->registry->hasInstance(FakeService::class));
-        $this->assertFalse($this->registry->hasInstance('foo'));
 
         $this->assertSame(
             $service,
             $this->container->getService(FakeService::class),
         );
+
+        $this->registry->unsetAlias('foo');
+        $this->assertTrue($this->registry->hasInstance(FakeService::class));
+        $this->assertFalse($this->registry->hasInstance('foo'));
     }
 
     public function testGetServiceBuildsAnUndefinedClass() : void
@@ -204,6 +206,80 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         } catch (IocThrowable $e) {
             $this->assertSame($failure, $e);
         }
+    }
+
+    public function testGetServiceDetectsCircularDependencyThroughAnAliasAtTheFirstRepeat() : void
+    {
+        $calls = 0;
+        $this->registry->setAlias('foo', 'bar');
+
+        $this->registry->getDefinition('bar')->setFactory(
+            function (IocContainer $ioc) use (&$calls) : object {
+                $calls ++;
+                return $ioc->getService('bar');
+            },
+        );
+
+        try {
+            $this->container->getService('foo');
+            $this->fail('Expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertStringContainsString('bar -> bar', $e->getMessage());
+            $this->assertSame(1, $calls);
+        }
+    }
+
+    public function testGetServiceThrowsWhenItsNameBecomesAnAliasDuringTheBuild() : void
+    {
+        $held = new FakeService();
+        $registry = $this->registry;
+        $registry->setInstance('baz', $held, ServiceLifetime::SINGLETON);
+        $registry->setAlias('foo', 'bar');
+
+        $registry->getDefinition('bar')
+            ->setLifetime(ServiceLifetime::SINGLETON)
+            ->setFactory(
+                function (IocContainer $ioc) use ($registry) : object {
+                    $registry->setAlias('bar', 'baz');
+                    return new FakeService();
+                },
+            );
+
+        try {
+            $this->container->getService('foo');
+            $this->fail('Expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertStringContainsString(
+                "'bar' became an alias while it was being built",
+                $e->getMessage(),
+            );
+
+            $this->assertSame($held, $registry->getInstance('baz'));
+        }
+    }
+
+    public function testGetServiceReturnsATransientWhoseNameBecomesAnAliasDuringTheBuild() : void
+    {
+        $registry = $this->registry;
+
+        $registry->setInstance(
+            'baz',
+            new FakeService(),
+            ServiceLifetime::SINGLETON,
+        );
+
+        $built = new FakeService();
+
+        $registry->getDefinition('bar')
+            ->setLifetime(ServiceLifetime::TRANSIENT)
+            ->setFactory(
+                function (IocContainer $ioc) use ($registry, $built) : object {
+                    $registry->setAlias('bar', 'baz');
+                    return $built;
+                },
+            );
+
+        $this->assertSame($built, $this->container->getService('bar'));
     }
 
     public function testGetServiceDetectsCircularDependency() : void
@@ -680,6 +756,25 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         );
 
         $this->assertFalse($container->hasService('other.one'));
+    }
+
+    public function testHasServiceFollowsAnAliasWhenNewDefinitionDoesNot() : void
+    {
+        $registry = new class extends Registry {
+            public function newDefinition(string $serviceName) : ServiceDefinition
+            {
+                $definition = new Definition($serviceName);
+
+                return str_starts_with($serviceName, 'plain.')
+                    ? $definition->setClass(FakeService::class)
+                    : $definition;
+            }
+        };
+
+        $registry->setAlias('x', 'plain.one');
+        $container = new Container($registry);
+        $this->assertTrue($container->hasService('x'));
+        $this->assertInstanceOf(FakeService::class, $container->getService('x'));
     }
 
     public function testHasServiceUsesAFactoryNewDefinitionReturns() : void

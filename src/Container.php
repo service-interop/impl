@@ -120,6 +120,11 @@ class Container implements IocContainer
             return $service;
         }
 
+        // the registry would follow the new alias and share under another name
+        if ($this->registry->hasAlias($serviceName)) {
+            throw ContainerException::aliasedDuringBuild($serviceName);
+        }
+
         // another fiber may have set the instance while this one was building it
         if ($this->registry->hasInstance($serviceName)) {
             $service = $this->registry->getInstance($serviceName);

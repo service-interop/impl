@@ -100,7 +100,8 @@ A definition without a factory builds its class, or the service name as a
 class, by calling its constructor with no arguments, which fails for a
 constructor that requires arguments. To autowire constructor arguments, extend
 `Definition` and override `newInstanceOf()`, and extend `Registry` to return
-that class from `newDefinition()`.
+that class from `newDefinition()`, built for `$this->finalName($serviceName)` so
+that the registry still follows aliases.
 
 The registry and definitions throw a `ServiceException`. When a definition
 builds a service, an error from the factory, an extender, the constructor, or
@@ -125,9 +126,10 @@ can build the same service at once. A build also checks the records of fibers
 still running beneath it, so a cycle through a fiber started while building a
 service is detected. For a shared service, an instance set under its name while
 it is being built, by another fiber or by the build itself, is the one kept,
-and the object the build returns is discarded. A clone starts with no record,
-so a clone taken while building a service does not see that build, and a cycle
-through a clone is not detected.
+and the object the build returns is discarded; if its name becomes an alias
+while it is being built, the container throws a `ContainerException`. A clone
+starts with no record, so a clone taken while building a service does not see
+that build, and a cycle through a clone is not detected.
 
 ## Classes
 
