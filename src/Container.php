@@ -12,6 +12,7 @@ use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceRegistry;
 use ServiceInterop\Interface\ServiceThrowable;
 use Throwable;
+use WeakReference;
 
 class Container implements IocContainer
 {
@@ -22,6 +23,14 @@ class Container implements IocContainer
      * @var array<int, array<array-key, true>>
      */
     protected array $resolving = [];
+
+    /**
+     * The fiber for each fiber's record, held weakly, so that a build can tell
+     * whether that fiber is still running beneath the current one.
+     *
+     * @var array<int, WeakReference<object>>
+     */
+    protected array $fibers = [];
 
     public function __construct(protected ServiceRegistry $registry)
     {
@@ -121,24 +130,48 @@ class Container implements IocContainer
     }
 
     /**
-     * Records the service as being built in this fiber, or throws if it
-     * already is.
+     * Records the service as being built in this fiber, or throws if a build
+     * on the current call stack is already building it.
      *
      * @param non-empty-string $serviceName
      * @throws ContainerException on a circular dependency
      */
     protected function startResolving(string $serviceName) : void
     {
-        $key = spl_object_id(Fiber::getCurrent() ?? $this);
-        $resolving = $this->resolving[$key] ?? [];
+        $building = [];
 
-        if (isset($resolving[$serviceName])) {
+        foreach ($this->resolving as $key => $resolving) {
+            if ($this->onCallStack($key)) {
+                $building += $resolving;
+            }
+        }
+
+        if (isset($building[$serviceName])) {
             throw ContainerException::circularDependency(
-                [...array_keys($resolving), $serviceName],
+                [...array_keys($building), $serviceName],
             );
         }
 
+        $fiber = Fiber::getCurrent();
+        $key = spl_object_id($fiber ?? $this);
         $this->resolving[$key][$serviceName] = true;
+
+        if ($fiber !== null) {
+            $this->fibers[$key] = WeakReference::create($fiber);
+        }
+    }
+
+    /**
+     * Is the record under the key on the current call stack? The record for
+     * this object, kept outside any fiber, always is; a fiber's record is only
+     * while that fiber is running, not while it is suspended.
+     */
+    protected function onCallStack(int $key) : bool
+    {
+        $fiber = ($this->fibers[$key] ?? null)?->get();
+
+        return $key === spl_object_id($this)
+            || ($fiber instanceof Fiber && $fiber->isRunning());
     }
 
     /**
@@ -152,7 +185,7 @@ class Container implements IocContainer
         unset($this->resolving[$key][$serviceName]);
 
         if (($this->resolving[$key] ?? []) === []) {
-            unset($this->resolving[$key]);
+            unset($this->resolving[$key], $this->fibers[$key]);
         }
     }
 

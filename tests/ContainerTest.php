@@ -264,6 +264,30 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertNotSame($one->getReturn(), $two->getReturn());
     }
 
+    public function testGetServiceKeepsAnInstanceSetDuringItsBuild() : void
+    {
+        $placeholder = new FakeService();
+        $during = null;
+
+        $this->registry
+            ->getDefinition('foo')
+            ->setFactory(
+                function (
+                    IocContainer $ioc,
+                ) use ($placeholder, &$during) : FakeService {
+                    $this->registry
+                        ->setInstance('foo', $placeholder, ServiceLifetime::SCOPED);
+
+                    $during = $ioc->getService('foo');
+                    return new FakeService();
+                },
+            );
+
+        $this->assertSame($placeholder, $this->container->getService('foo'));
+        $this->assertSame($placeholder, $during);
+        $this->assertSame($placeholder, $this->registry->getInstance('foo'));
+    }
+
     public function testGetServiceKeepsOneSharedInstanceAcrossFibers() : void
     {
         $this->registry->getDefinition('foo')->setFactory(
@@ -305,6 +329,58 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertCount(2, $built);
     }
 
+    public function testGetServiceDetectsCircularDependencyThroughANestedFiber() : void
+    {
+        $this->setNestedFiberCycle();
+
+        try {
+            $this->container->getService('foo');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                'Circular service dependency: foo -> foo',
+                $e->getMessage(),
+            );
+        }
+    }
+
+    public function testGetServiceDetectsCircularDependencyThroughAFiberNestedInAFiber() : void
+    {
+        $this->setNestedFiberCycle();
+        $fiber = new Fiber(fn () => $this->container->getService('foo'));
+
+        try {
+            $fiber->start();
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                'Circular service dependency: foo -> foo',
+                $e->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * Sets a factory for 'foo' that asks for 'foo' from a new fiber; past a
+     * few levels it returns a service, so an undetected cycle ends.
+     */
+    protected function setNestedFiberCycle() : void
+    {
+        $depth = 0;
+
+        $this->registry->getDefinition('foo')->setFactory(
+            function (IocContainer $ioc) use (&$depth) : object {
+                if (++ $depth > 3) {
+                    return new FakeService();
+                }
+
+                $fiber = new Fiber(fn () => $ioc->getService('foo'));
+                $fiber->start();
+                return new FakeService();
+            },
+        )->setLifetime(ServiceLifetime::TRANSIENT);
+    }
+
     public function testGetServiceDetectsCircularDependencyInFiber() : void
     {
         $this->registry
@@ -344,6 +420,14 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             {
                 return $this->resolving;
             }
+
+            /**
+             * @return array<array-key, mixed>
+             */
+            public function getFibers() : array
+            {
+                return $this->fibers;
+            }
         };
 
         $this->registry
@@ -354,6 +438,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $fiber->start();
 
         $this->assertSame([], $container->getResolving());
+        $this->assertSame([], $container->getFibers());
     }
 
     public function testGetServiceFromACloneInsideAFiber() : void

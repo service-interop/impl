@@ -121,10 +121,13 @@ try {
 ```
 
 Each fiber keeps its own record of the services it is building, so two fibers
-can build the same service at once; for a shared service, both get the instance
-set first. A clone starts with no record, so a clone taken while building a
-service does not see that build. A cycle that passes through a fiber started
-while building a service, or through a clone, is not detected.
+can build the same service at once. A build also checks the records of fibers
+still running beneath it, so a cycle through a fiber started while building a
+service is detected. For a shared service, an instance set under its name while
+it is being built, by another fiber or by the build itself, is the one kept,
+and the object the build returns is discarded. A clone starts with no record,
+so a clone taken while building a service does not see that build, and a cycle
+through a clone is not detected.
 
 ## Classes
 
