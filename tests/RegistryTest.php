@@ -333,27 +333,69 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->registry->hasDefinition('bar'));
     }
 
-    public function testUnsetInstancesClearsAnInstanceHiddenByAnAlias() : void
+    public function testSetAliasUnsetsTheInstanceAndDefinitionUnderTheName() : void
     {
         $singleton = new FakeService();
 
         $this->registry
             ->setInstance('a', new FakeService(), ServiceLifetime::SCOPED);
 
+        $this->registry->setDefinition('a', new Definition('a'));
         $this->registry->setInstance('b', $singleton, ServiceLifetime::SINGLETON);
         $this->registry->setAlias('a', 'b');
 
-        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
-        $this->assertSame($singleton, $this->registry->getInstance('b'));
-
         $this->registry->unsetAlias('a');
         $this->assertFalse($this->registry->hasInstance('a'));
+        $this->assertFalse($this->registry->hasDefinition('a'));
+        $this->assertSame($singleton, $this->registry->getInstance('b'));
 
         // the lifetime went with it, so a new lifetime does not conflict
         $this->registry
             ->setInstance('a', new FakeService(), ServiceLifetime::SINGLETON);
 
         $this->assertTrue($this->registry->hasInstance('a'));
+    }
+
+    public function testSetAliasRefusedLeavesTheEntriesUnderTheName() : void
+    {
+        $service = new FakeService();
+        $definition = new Definition('p');
+        $this->registry->setInstance('p', $service, ServiceLifetime::SCOPED);
+        $this->registry->setDefinition('p', $definition);
+        $this->registry->setAlias('q', 'p');
+
+        try {
+            $this->registry->setAlias('p', 'q');
+            $this->fail('Expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertSame($service, $this->registry->getInstance('p'));
+            $this->assertSame($definition, $this->registry->getDefinition('p'));
+        }
+    }
+
+    public function testSetAliasAgainLeavesTheOldTargetsEntries() : void
+    {
+        $service = new FakeService();
+        $definition = new Definition('b');
+        $this->registry->setInstance('b', $service, ServiceLifetime::SINGLETON);
+        $this->registry->setDefinition('b', $definition);
+        $this->registry->setAlias('a', 'b');
+        $this->registry->setAlias('a', 'c');
+
+        $this->assertSame($service, $this->registry->getInstance('b'));
+        $this->assertSame($definition, $this->registry->getDefinition('b'));
+    }
+
+    public function testSetAliasLeavesTheNewTargetsEntries() : void
+    {
+        $service = new FakeService();
+        $definition = new Definition('c');
+        $this->registry->setInstance('c', $service, ServiceLifetime::SINGLETON);
+        $this->registry->setDefinition('c', $definition);
+        $this->registry->setAlias('a', 'c');
+
+        $this->assertSame($service, $this->registry->getInstance('a'));
+        $this->assertSame($definition, $this->registry->getDefinition('a'));
     }
 
     public function testNumericServiceNames() : void

@@ -195,6 +195,11 @@ class Registry implements ServiceRegistry
             throw ServiceException::aliasCycle($chain);
         }
 
+        if (! $this->hasAlias($serviceName)) {
+            $this->unsetInstance($serviceName);
+            $this->unsetDefinition($serviceName);
+        }
+
         $this->aliases[$serviceName] = $alias;
     }
 
