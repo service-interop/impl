@@ -102,7 +102,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->registry->hasInstance('foo'));
     }
 
-    public function testGetServiceSharesUnderTheFinalAlias() : void
+    public function testGetServiceSharesUnderTheFinalServiceName() : void
     {
         $this->registry->setAlias('foo', FakeService::class);
         $service = $this->container->getService('foo');
