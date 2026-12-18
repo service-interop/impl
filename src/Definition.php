@@ -8,6 +8,7 @@ use ReflectionClass;
 use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceTypeAliases;
+use Throwable;
 
 /**
  * @phpstan-import-type service_extender_callable from ServiceTypeAliases
@@ -193,8 +194,8 @@ class Definition implements ServiceDefinition
     {
         $service = $this->instantiate($ioc);
 
-        foreach ($this->extenders as $extender) {
-            $result = $extender($ioc, $service);
+        foreach ($this->getExtenders() as $extender) {
+            $result = $this->callExtender($extender, $ioc, $service);
 
             if ($result === null) {
                 continue;
@@ -215,14 +216,14 @@ class Definition implements ServiceDefinition
 
     protected function instantiate(IocContainer $ioc) : object
     {
-        if ($this->factory === null) {
+        if (! $this->hasFactory()) {
             return $this->newInstanceOf(
                 $ioc,
-                $this->class ?? $this->getServiceName(),
+                $this->hasClass() ? $this->getClass() : $this->getServiceName(),
             );
         }
 
-        $service = $this->callFactory($this->factory, $ioc);
+        $service = $this->callFactory($this->getFactory(), $ioc);
 
         if (! is_object($service)) {
             throw ServiceException::cannotBuild(
@@ -243,8 +244,21 @@ class Definition implements ServiceDefinition
     }
 
     /**
-     * Calls a constructor that needs no arguments; a subclass can override
-     * this to autowire constructor arguments.
+     * Passes copies, so a by-reference parameter cannot replace the service
+     * or the container.
+     */
+    protected function callExtender(
+        callable $extender,
+        IocContainer $ioc,
+        object $service,
+    ) : mixed
+    {
+        return $extender($ioc, $service);
+    }
+
+    /**
+     * Calls the constructor with no arguments; a subclass can override this
+     * to autowire constructor arguments.
      */
     protected function newInstanceOf(IocContainer $ioc, string $class) : object
     {
@@ -273,6 +287,27 @@ class Definition implements ServiceDefinition
             );
         }
 
-        return $reflection->newInstance();
+        // the engine refuses some classes that reflection calls instantiable
+        try {
+            return $reflection->newInstance();
+        } catch (Throwable $e) {
+            // a refusal is created by the newInstance() call above, one frame down
+            $depth = count(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)) + 1;
+            $trace = $e->getTrace();
+
+            $refused = count($trace) === $depth
+                && $trace[0]['function'] === 'newInstance'
+                && ($trace[1]['function'] ?? null) === __FUNCTION__;
+
+            if ($constructor !== null && ! $refused) {
+                throw $e;
+            }
+
+            throw ServiceException::cannotBuild(
+                $this->serviceName,
+                "'{$class}' cannot be instantiated: {$e->getMessage()}",
+                $e,
+            );
+        }
     }
 }

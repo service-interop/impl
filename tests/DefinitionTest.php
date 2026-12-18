@@ -3,16 +3,38 @@ declare(strict_types=1);
 
 namespace ServiceInterop\Impl;
 
+use Fiber;
+use Generator;
 use IocInterop\Interface\IocContainer;
+use LogicException;
+use ParseError;
+use ReflectionClass;
+use ReflectionException;
 use RuntimeException;
+use ServiceInterop\Impl\Fake\FakeAbstractConstructorService;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
+use ServiceInterop\Impl\Fake\FakeBadClassConstantService;
+use ServiceInterop\Impl\Fake\FakeBadDefaultConstructorService;
+use ServiceInterop\Impl\Fake\FakeBadDefaultService;
 use ServiceInterop\Impl\Fake\FakeContainer;
 use ServiceInterop\Impl\Fake\FakeDecorator;
+use ServiceInterop\Impl\Fake\FakeHeldFailureService;
+use ServiceInterop\Impl\Fake\FakeInstancer;
+use ServiceInterop\Impl\Fake\FakeNestedFactoryService;
+use ServiceInterop\Impl\Fake\FakeNestedRefusalService;
+use ServiceInterop\Impl\Fake\FakeOdbcConstructorService;
 use ServiceInterop\Impl\Fake\FakeOptionalArgService;
+use ServiceInterop\Impl\Fake\FakePrivateConstructorService;
+use ServiceInterop\Impl\Fake\FakeRethrownRefusalService;
 use ServiceInterop\Impl\Fake\FakeService;
 use ServiceInterop\Impl\Fake\FakeSubService;
+use ServiceInterop\Impl\Fake\FakeSuspendingService;
+use ServiceInterop\Impl\Fake\FakeThrowingService;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceThrowable;
+use Throwable;
+use TypeError;
+use WeakReference;
 
 class DefinitionTest extends \PHPUnit\Framework\TestCase
 {
@@ -104,6 +126,449 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         $two = fn (IocContainer $ioc, FakeService $service) => null;
         $definition->setExtenders(['b' => $one, 'a' => $two]);
         $this->assertSame([$one, $two], $definition->getExtenders());
+    }
+
+    public function testBuildUsesTheClassGetClassReturns() : void
+    {
+        $definition = new class (FakeService::class) extends Definition {
+            public function hasClass() : bool
+            {
+                return true;
+            }
+
+            public function getClass() : string
+            {
+                return FakeSubService::class;
+            }
+        };
+
+        $this->assertInstanceOf(
+            FakeSubService::class,
+            $definition->buildInstance($this->ioc),
+        );
+    }
+
+    public function testBuildIgnoresAClassHasClassDenies() : void
+    {
+        $definition = new class (FakeService::class) extends Definition {
+            public function hasClass() : bool
+            {
+                return false;
+            }
+        };
+
+        $definition->setClass(FakeSubService::class);
+        $service = $definition->buildInstance($this->ioc);
+        $this->assertSame(FakeService::class, $service::class);
+    }
+
+    public function testBuildUsesTheFactoryGetFactoryReturns() : void
+    {
+        $definition = new class (FakeService::class) extends Definition {
+            public function getFactory() : callable
+            {
+                return fn (IocContainer $ioc) : FakeSubService
+                    => new FakeSubService();
+            }
+        };
+
+        $definition->setFactory(
+            fn (IocContainer $ioc) : FakeService => new FakeService(),
+        );
+
+        $this->assertInstanceOf(
+            FakeSubService::class,
+            $definition->buildInstance($this->ioc),
+        );
+    }
+
+    public function testBuildIgnoresAFactoryHasFactoryDenies() : void
+    {
+        $definition = new class (FakeService::class) extends Definition {
+            public function hasFactory() : bool
+            {
+                return false;
+            }
+        };
+
+        $definition->setFactory(
+            fn (IocContainer $ioc) : FakeSubService => new FakeSubService(),
+        );
+
+        $service = $definition->buildInstance($this->ioc);
+        $this->assertSame(FakeService::class, $service::class);
+    }
+
+    public function testBuildAppliesExtendersInTheOrderGetExtendersReturns() : void
+    {
+        $definition = new class (FakeService::class) extends Definition {
+            public function getExtenders() : array
+            {
+                return array_reverse($this->extenders);
+            }
+        };
+
+        $definition->setExtenders([
+            function (IocContainer $ioc, FakeService $service) : void {
+                $service->note .= 'a';
+            },
+            function (IocContainer $ioc, FakeService $service) : void {
+                $service->note .= 'b';
+            },
+        ]);
+
+        $service = $definition->buildInstance($this->ioc);
+        $this->assertInstanceOf(FakeService::class, $service);
+        $this->assertSame('ba', $service->note);
+    }
+
+    public function testBuildWithClassTheEngineRefuses() : void
+    {
+        $definition = new Definition(Generator::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $previous = $e->getPrevious();
+            $this->assertInstanceOf(\Error::class, $previous);
+
+            $this->assertStringContainsString(
+                $previous->getMessage(),
+                $e->getMessage(),
+            );
+        }
+    }
+
+    public function testBuildWithFailingPropertyDefaultKeepsTheCause() : void
+    {
+        $definition = new Definition(FakeBadDefaultService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
+        }
+    }
+
+    public function testBuildWithFailingClassConstantDefaultKeepsTheCause() : void
+    {
+        $definition = new Definition(FakeBadClassConstantService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
+        }
+    }
+
+    public function testBuildWithConstructorAndFailingPropertyDefault() : void
+    {
+        $definition = new Definition(FakeBadDefaultConstructorService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
+        }
+    }
+
+    public function testBuildWithSubclassOfClassTheEngineRefuses() : void
+    {
+        if (! class_exists(\Odbc\Connection::class)) {
+            $this->markTestSkipped('The odbc extension is not loaded.');
+        }
+
+        $definition = new Definition(FakeOdbcConstructorService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->assertStringContainsString('Odbc\\Connection', $e->getMessage());
+        }
+    }
+
+    public function testBuildWithConstructorThatIsRefusedInsideItPropagates() : void
+    {
+        $definition = new Definition(FakeNestedRefusalService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
+        }
+    }
+
+    public function testBuildWithConstructorWhoseFactoryIsRefusedPropagates() : void
+    {
+        $definition = new Definition(FakeNestedFactoryService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the ReflectionException');
+        } catch (Throwable $e) {
+            $this->assertSame(ReflectionException::class, $e::class);
+        }
+    }
+
+    public function testBuildWithPrivateConstructor() : void
+    {
+        $definition = new Definition(FakePrivateConstructorService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertStringContainsString(
+                'is not instantiable',
+                $e->getMessage(),
+            );
+
+            $this->assertNull($e->getPrevious());
+        }
+    }
+
+    public function testBuildWithConstructorThatThrowsPropagates() : void
+    {
+        $definition = new Definition(WeakReference::class);
+        $this->expectException(\Error::class);
+        $definition->buildInstance($this->ioc);
+    }
+
+    public function testBuildWithUserlandConstructorThatThrowsPropagates() : void
+    {
+        $definition = new Definition(FakeThrowingService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the constructor exception');
+        } catch (Throwable $e) {
+            $this->assertSame(RuntimeException::class, $e::class);
+            $this->assertSame('constructor failed', $e->getMessage());
+        }
+    }
+
+    public function testBuildWithConstructorThatThrowsOneCreatedEarlierPropagates() : void
+    {
+        $failure = new LogicException('created before the build');
+        FakeHeldFailureService::$failure = $failure;
+        $definition = new Definition(FakeHeldFailureService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the constructor exception');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        }
+    }
+
+    public function testBuildWithConstructorThatThrowsOneCreatedAtAnyDepthPropagates() : void
+    {
+        $this->assertPropagatesWhenCreatedAtAnyDepth(
+            fn () : Throwable => new LogicException('deep'),
+        );
+    }
+
+    public function testBuildWithConstructorThatThrowsAnotherReflectionRefusalPropagates() : void
+    {
+        $this->assertPropagatesWhenCreatedAtAnyDepth(
+            function () : Throwable {
+                try {
+                    (new ReflectionClass(Generator::class))->newInstanceArgs([]);
+                } catch (Throwable $e) {
+                    return $e;
+                }
+
+                $this->fail('expected the engine to refuse');
+            },
+        );
+    }
+
+    public function testBuildWithConstructorThatThrowsAnEarlierBuildFailurePropagates() : void
+    {
+        try {
+            (new Definition('no.such.class'))->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $failure) {
+        }
+
+        // created at the same depth as a refusal, by a call from newInstanceOf()
+        FakeHeldFailureService::$failure = $failure;
+        $definition = new Definition(FakeHeldFailureService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the earlier failure');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        }
+    }
+
+    public function testBuildWithConstructorThatRethrowsANestedRefusalPropagates() : void
+    {
+        $definition = new Definition(FakeRethrownRefusalService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the nested refusal');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
+            $this->assertStringContainsString('Generator', $e->getMessage());
+        }
+    }
+
+    public function testBuildWithConstructorThatThrowsAHeldRefusalPropagates() : void
+    {
+        $this->assertPropagatesWhenCreatedAtAnyDepth(
+            function () : Throwable {
+                try {
+                    (new ReflectionClass(Generator::class))->newInstance();
+                } catch (Throwable $e) {
+                    return $e;
+                }
+
+                $this->fail('expected the engine to refuse');
+            },
+        );
+    }
+
+    public function testBuildWithConstructorThatThrowsOneFromAnotherNewInstanceMethodPropagates() : void
+    {
+        $this->assertPropagatesWhenCreatedAtAnyDepth(
+            fn () : Throwable => (new FakeInstancer())->newInstance(),
+        );
+    }
+
+    /**
+     * @param callable() : Throwable $create
+     */
+    protected function assertPropagatesWhenCreatedAtAnyDepth(
+        callable $create,
+    ) : void
+    {
+        $definition = new Definition(FakeHeldFailureService::class);
+        $deepen = function (int $levels) use (&$deepen, $create) : Throwable {
+            return $levels === 0 ? $create() : $deepen($levels - 1);
+        };
+
+        // one of these has as many frames as an engine refusal does
+        foreach (range(0, 12) as $levels) {
+            $failure = $deepen($levels);
+            FakeHeldFailureService::$failure = $failure;
+
+            try {
+                $definition->buildInstance($this->ioc);
+                $this->fail('expected the constructor exception');
+            } catch (Throwable $e) {
+                $this->assertSame($failure, $e, "created {$levels} calls deep");
+            }
+        }
+    }
+
+    public function testBuildWithConstructorThatIsResumedWithAThrowablePropagates() : void
+    {
+        $definition = new Definition(FakeSuspendingService::class);
+        $failure = new RuntimeException('resumed with a failure');
+        $fiber = new Fiber(fn () => $definition->buildInstance($this->ioc));
+        $fiber->start();
+
+        try {
+            $fiber->throw($failure);
+            $this->fail('expected the thrown exception');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        }
+    }
+
+    public function testBuildWithAutoloaderThatThrowsPropagates() : void
+    {
+        $definition = new Definition('ServiceInterop\Impl\Fake\FakeAutoloadFails');
+        $failure = new RuntimeException('autoload failed');
+
+        $autoload = function (string $class) use ($failure) : void {
+            throw $failure;
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the autoload exception');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+    }
+
+    public function testBuildWithClassWhoseParentIsMissingPropagates() : void
+    {
+        $class = 'ServiceInterop\Impl\Fake\FakeParentMissing';
+        $file = tempnam(sys_get_temp_dir(), 'service');
+        $this->assertNotFalse($file);
+
+        file_put_contents(
+            $file,
+            '<?php namespace ServiceInterop\Impl\Fake; '
+                . 'class FakeParentMissing extends FakeNoSuchParent {}',
+        );
+
+        $definition = new Definition($class);
+
+        $autoload = function (string $name) use ($class, $file) : void {
+            if ($name === $class) {
+                require_once $file;
+            }
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected an Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
+            $this->assertStringContainsString('FakeNoSuchParent', $e->getMessage());
+        } finally {
+            spl_autoload_unregister($autoload);
+            unlink($file);
+        }
+    }
+
+    public function testBuildWithClassFileThatDoesNotParsePropagates() : void
+    {
+        $class = 'ServiceInterop\Impl\Fake\FakeParseError';
+        $file = tempnam(sys_get_temp_dir(), 'service');
+        $this->assertNotFalse($file);
+        file_put_contents($file, '<?php class {');
+        $definition = new Definition($class);
+
+        $autoload = function (string $name) use ($class, $file) : void {
+            if ($name === $class) {
+                require_once $file;
+            }
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ParseError');
+        } catch (Throwable $e) {
+            $this->assertSame(ParseError::class, $e::class);
+        } finally {
+            spl_autoload_unregister($autoload);
+            unlink($file);
+        }
     }
 
     public function testLifetimeDefaultsToScoped() : void
@@ -198,14 +663,25 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
     public function testBuildWithFactoryExceptionPropagates() : void
     {
         $definition = new Definition(FakeService::class);
+        $failure = new RuntimeException('factory failed');
+        $definition->setFactory(fn (IocContainer $ioc) : object => throw $failure);
 
-        $definition->setFactory(
-            fn (IocContainer $ioc) : object
-                => throw new RuntimeException('factory failed'),
-        );
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the factory exception');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        }
+    }
 
-        $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('factory failed');
+    public function testBuildWithFactoryOfTheWrongTypePropagatesTypeError() : void
+    {
+        $definition = new Definition(FakeService::class);
+
+        /** @phpstan-ignore argument.type (intentionally wrong parameter type) */
+        $definition->setFactory(fn (FakeService $service) : object => $service);
+
+        $this->expectException(TypeError::class);
         $definition->buildInstance($this->ioc);
     }
 
@@ -245,6 +721,13 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
     public function testBuildWithAbstractClass() : void
     {
         $definition = new Definition(FakeAbstractService::class);
+        $this->expectException(ServiceThrowable::class);
+        $definition->buildInstance($this->ioc);
+    }
+
+    public function testBuildWithAbstractClassWithConstructor() : void
+    {
+        $definition = new Definition(FakeAbstractConstructorService::class);
         $this->expectException(ServiceThrowable::class);
         $definition->buildInstance($this->ioc);
     }
@@ -362,6 +845,35 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($service, $passedOn);
     }
 
+    public function testBuildWithExtenderExceptionPropagates() : void
+    {
+        $definition = new Definition(FakeService::class);
+        $failure = new RuntimeException('extender failed');
+
+        $definition->addExtender(
+            fn (IocContainer $ioc, object $service) : object => throw $failure,
+        );
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the extender exception');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        }
+    }
+
+    public function testBuildWithExtenderOfTheWrongTypePropagatesTypeError() : void
+    {
+        $definition = new Definition(FakeService::class);
+
+        $definition->addExtender(
+            fn (FakeService $service, IocContainer $ioc) : object => $service,
+        );
+
+        $this->expectException(TypeError::class);
+        $definition->buildInstance($this->ioc);
+    }
+
     public function testBuildExtenderReturningNonObject() : void
     {
         $definition = new Definition(FakeService::class);
@@ -373,5 +885,59 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
 
         $this->expectException(ServiceThrowable::class);
         $definition->buildInstance($this->ioc);
+    }
+
+    public function testBuildWithExtenderThatTakesTheServiceByReference() : void
+    {
+        $definition = new Definition(FakeService::class);
+
+        $definition->addExtender(
+            function (IocContainer $ioc, object &$service) : void {
+                $service = new FakeDecorator($service);
+            },
+        );
+
+        $this->assertInstanceOf(
+            FakeService::class,
+            $definition->buildInstance($this->ioc),
+        );
+    }
+
+    public function testBuildWithExtenderThatAssignsANonObjectByReference() : void
+    {
+        $definition = new Definition(FakeService::class);
+
+        $definition->addExtender(
+            function (IocContainer $ioc, mixed &$service) : void {
+                $service = 'not an object';
+            },
+        );
+
+        $this->assertInstanceOf(
+            FakeService::class,
+            $definition->buildInstance($this->ioc),
+        );
+    }
+
+    public function testBuildWithExtenderThatTakesTheContainerByReference() : void
+    {
+        $definition = new Definition(FakeService::class);
+        $passed = [];
+
+        $definition->addExtender(
+            function (mixed &$ioc, object $service) use (&$passed) : void {
+                $passed[] = $ioc;
+                $ioc = new FakeContainer();
+            },
+        );
+
+        $definition->addExtender(
+            function (IocContainer $ioc, object $service) use (&$passed) : void {
+                $passed[] = $ioc;
+            },
+        );
+
+        $definition->buildInstance($this->ioc);
+        $this->assertSame([$this->ioc, $this->ioc], $passed);
     }
 }

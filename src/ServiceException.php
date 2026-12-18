@@ -5,6 +5,7 @@ namespace ServiceInterop\Impl;
 
 use RuntimeException;
 use ServiceInterop\Interface\ServiceThrowable;
+use Throwable;
 
 class ServiceException extends RuntimeException implements ServiceThrowable
 {
@@ -16,9 +17,17 @@ class ServiceException extends RuntimeException implements ServiceThrowable
         return new self('Service alias cycle: ' . implode(' -> ', $chain));
     }
 
-    public static function cannotBuild(string $serviceName, string $reason) : self
+    public static function cannotBuild(
+        string $serviceName,
+        string $reason,
+        ?Throwable $previous = null,
+    ) : self
     {
-        return new self("Cannot build service '{$serviceName}': {$reason}");
+        return new self(
+            "Cannot build service '{$serviceName}': {$reason}",
+            0,
+            $previous,
+        );
     }
 
     public static function invalidLifetime(string $lifetime) : self

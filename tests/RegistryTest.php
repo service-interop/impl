@@ -105,6 +105,19 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($second, $this->registry->getInstance('foo'));
     }
 
+    public function testChangeLifetimeAfterUnsetInstances() : void
+    {
+        $second = new FakeService();
+
+        $this->registry
+            ->setInstance('foo', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
+        $this->assertFalse($this->registry->hasInstance('foo'));
+        $this->registry->setInstance('foo', $second, ServiceLifetime::SINGLETON);
+        $this->assertSame($second, $this->registry->getInstance('foo'));
+    }
+
     public function testUnsetInstances() : void
     {
         $scoped = new FakeService();
@@ -153,6 +166,14 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
 
         $this->registry->unsetDefinition('foo');
         $this->assertFalse($this->registry->hasDefinition('foo'));
+    }
+
+    public function testSetDefinitionReplaces() : void
+    {
+        $this->registry->setDefinition('foo', new Definition('foo'));
+        $definition = new Definition('foo');
+        $this->registry->setDefinition('foo', $definition);
+        $this->assertSame($definition, $this->registry->getDefinition('foo'));
     }
 
     public function testGetDefinitionCreatesAndRetains() : void

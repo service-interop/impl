@@ -97,12 +97,15 @@ The containers share the factory's registry, so a factory serves one request
 at a time.
 
 A definition without a factory builds its class, or the service name as a
-class, by calling a constructor that takes no arguments. To autowire
-constructor arguments, extend `Definition` and override `newInstanceOf()`,
-and extend `Registry` to return that class from `newDefinition()`.
+class, by calling its constructor with no arguments, which fails for a
+constructor that requires arguments. To autowire constructor arguments, extend
+`Definition` and override `newInstanceOf()`, and extend `Registry` to return
+that class from `newDefinition()`.
 
-The registry and definitions throw a `ServiceException`. A container that
-cannot return a service throws an `IocThrowable`. One thrown while building the
+The registry and definitions throw a `ServiceException`. When a definition
+builds a service, an error from the factory, an extender, the constructor, or
+from autoloading the class passes through as it is. A container that cannot
+return a service throws an `IocThrowable`. One thrown while building the
 service, such as from a dependency, passes through as it is; any other failure
 comes as a `ContainerException` with the cause as its previous exception. A
 circular dependency throws a `ContainerException` that names the path:
@@ -116,6 +119,12 @@ try {
     // ...
 }
 ```
+
+Each fiber keeps its own record of the services it is building, so two fibers
+can build the same service at once; for a shared service, both get the instance
+set first. A clone starts with no record, so a clone taken while building a
+service does not see that build. A cycle that passes through a fiber started
+while building a service, or through a clone, is not detected.
 
 ## Classes
 

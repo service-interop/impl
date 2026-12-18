@@ -3,22 +3,34 @@ declare(strict_types=1);
 
 namespace ServiceInterop\Impl;
 
+use Fiber;
 use IocInterop\Interface\IocContainer;
 use IocInterop\Interface\IocThrowable;
 use ReflectionClass;
+use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceRegistry;
+use ServiceInterop\Interface\ServiceThrowable;
 use Throwable;
 
 class Container implements IocContainer
 {
     /**
-     * @var array<array-key, true>
+     * The services being built, in order, for each fiber (or for this object
+     * outside any fiber), keyed by object ID.
+     *
+     * @var array<int, array<array-key, true>>
      */
     protected array $resolving = [];
 
     public function __construct(protected ServiceRegistry $registry)
     {
+    }
+
+    public function __clone()
+    {
+        // a clone starts without the builds its original has in progress
+        $this->resolving = [];
     }
 
     /**
@@ -32,11 +44,12 @@ class Container implements IocContainer
             return true;
         }
 
-        if (! $this->registry->hasDefinition($serviceName)) {
-            return $this->isInstantiable($serviceName);
+        try {
+            $definition = $this->definitionFor($serviceName);
+        } catch (ServiceThrowable) {
+            // a registry that refuses the name leaves getService() nothing to build
+            return false;
         }
-
-        $definition = $this->registry->getDefinition($serviceName);
 
         if ($definition->hasFactory()) {
             return true;
@@ -83,32 +96,75 @@ class Container implements IocContainer
      */
     protected function newService(string $serviceName) : object
     {
-        if (isset($this->resolving[$serviceName])) {
-            throw ContainerException::circularDependency(
-                [...array_keys($this->resolving), $serviceName],
-            );
-        }
-
-        // an unknown name gets a definition that is not retained
-        $definition = $this->registry->hasDefinition($serviceName)
-            ? $this->registry->getDefinition($serviceName)
-            : $this->registry->newDefinition($serviceName);
-
-        $this->resolving[$serviceName] = true;
+        $this->startResolving($serviceName);
 
         try {
+            $definition = $this->definitionFor($serviceName);
             $service = $definition->buildInstance($this);
         } finally {
-            unset($this->resolving[$serviceName]);
+            $this->stopResolving($serviceName);
         }
 
         $lifetime = $definition->getLifetime();
 
-        if ($lifetime !== ServiceLifetime::TRANSIENT) {
-            $this->registry->setInstance($serviceName, $service, $lifetime);
+        if ($lifetime === ServiceLifetime::TRANSIENT) {
+            return $service;
         }
 
+        // another fiber may have set the instance while this one was building it
+        if ($this->registry->hasInstance($serviceName)) {
+            $service = $this->registry->getInstance($serviceName);
+        }
+
+        $this->registry->setInstance($serviceName, $service, $lifetime);
         return $service;
+    }
+
+    /**
+     * Records the service as being built in this fiber, or throws if it
+     * already is.
+     *
+     * @param non-empty-string $serviceName
+     * @throws ContainerException on a circular dependency
+     */
+    protected function startResolving(string $serviceName) : void
+    {
+        $key = spl_object_id(Fiber::getCurrent() ?? $this);
+        $resolving = $this->resolving[$key] ?? [];
+
+        if (isset($resolving[$serviceName])) {
+            throw ContainerException::circularDependency(
+                [...array_keys($resolving), $serviceName],
+            );
+        }
+
+        $this->resolving[$key][$serviceName] = true;
+    }
+
+    /**
+     * Removes the service from those being built in this fiber.
+     *
+     * @param non-empty-string $serviceName
+     */
+    protected function stopResolving(string $serviceName) : void
+    {
+        $key = spl_object_id(Fiber::getCurrent() ?? $this);
+        unset($this->resolving[$key][$serviceName]);
+
+        if (($this->resolving[$key] ?? []) === []) {
+            unset($this->resolving[$key]);
+        }
+    }
+
+    /**
+     * @param non-empty-string $serviceName
+     */
+    protected function definitionFor(string $serviceName) : ServiceDefinition
+    {
+        // an unknown name gets a definition that is not retained
+        return $this->registry->hasDefinition($serviceName)
+            ? $this->registry->getDefinition($serviceName)
+            : $this->registry->newDefinition($serviceName);
     }
 
     protected function isInstantiable(string $class) : bool
