@@ -640,15 +640,9 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->container->hasService('bar'));
     }
 
-    public function testHasServiceForDefinitionUnderAnotherKey() : void
+    public function testHasServiceForALabelWithAClass() : void
     {
-        // with no class set, the definition's own name is the class
-        $this->registry
-            ->setDefinition(
-                'bar.label',
-                $this->registry->newDefinition(FakeService::class),
-            );
-
+        $this->registry->getDefinition('bar.label')->setClass(FakeService::class);
         $this->registry->setAlias('log', 'bar.label');
         $this->assertTrue($this->container->hasService('bar.label'));
         $this->assertTrue($this->container->hasService('log'));
@@ -659,10 +653,8 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         );
 
         $this->registry
-            ->setDefinition(
-                'baz.label',
-                $this->registry->newDefinition(FakeAbstractService::class),
-            );
+            ->getDefinition('baz.label')
+            ->setClass(FakeAbstractService::class);
 
         $this->assertFalse($this->container->hasService('baz.label'));
     }
@@ -676,12 +668,12 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $this->registry->setDefinition('foo', $definition);
-        $this->assertTrue($this->container->hasService('foo'));
+        $this->registry->setDefinition($definition);
+        $this->assertTrue($this->container->hasService(FakeService::class));
 
         $this->assertInstanceOf(
             FakeService::class,
-            $this->container->getService('foo'),
+            $this->container->getService(FakeService::class),
         );
     }
 
@@ -700,7 +692,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         };
 
         $definition->setClass(FakeService::class);
-        $this->registry->setDefinition('svc', $definition);
+        $this->registry->setDefinition($definition);
         $this->assertFalse($this->container->hasService('svc'));
         $this->expectException(IocThrowable::class);
         $this->container->getService('svc');
@@ -719,7 +711,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             fn (IocContainer $ioc) : FakeService => new FakeService(),
         );
 
-        $this->registry->setDefinition('label', $definition);
+        $this->registry->setDefinition($definition);
         $this->assertFalse($this->container->hasService('label'));
         $this->expectException(IocThrowable::class);
         $this->container->getService('label');
@@ -756,6 +748,25 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         );
 
         $this->assertFalse($container->hasService('other.one'));
+    }
+
+    public function testHasServiceUsesTheNameOfTheDefinitionItBuilds() : void
+    {
+        // a registry whose newDefinition() names the definition for another service
+        $registry = new class extends Registry {
+            public function newDefinition(string $serviceName) : ServiceDefinition
+            {
+                return new Definition(FakeService::class);
+            }
+        };
+
+        $container = new Container($registry);
+        $this->assertTrue($container->hasService('misnamed'));
+
+        $this->assertInstanceOf(
+            FakeService::class,
+            $container->getService('misnamed'),
+        );
     }
 
     public function testHasServiceFollowsAnAliasWhenNewDefinitionDoesNot() : void

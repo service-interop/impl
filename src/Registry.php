@@ -138,12 +138,15 @@ class Registry implements ServiceRegistry
     /**
      * @inheritdoc
      */
-    public function setDefinition(
-        string $serviceName,
-        ServiceDefinition $definition,
-    ) : void
+    public function setDefinition(ServiceDefinition $definition) : void
     {
-        $this->definitions[$this->finalName($serviceName)] = $definition;
+        $serviceName = $definition->getServiceName();
+
+        if ($this->hasAlias($serviceName)) {
+            throw ServiceException::aliasedDefinition($serviceName);
+        }
+
+        $this->definitions[$serviceName] = $definition;
     }
 
     /**

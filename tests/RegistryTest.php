@@ -160,7 +160,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->registry->hasDefinition('foo'));
 
         $definition = new Definition('foo');
-        $this->registry->setDefinition('foo', $definition);
+        $this->registry->setDefinition($definition);
         $this->assertTrue($this->registry->hasDefinition('foo'));
         $this->assertSame($definition, $this->registry->getDefinition('foo'));
 
@@ -170,9 +170,9 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
 
     public function testSetDefinitionReplaces() : void
     {
-        $this->registry->setDefinition('foo', new Definition('foo'));
+        $this->registry->setDefinition(new Definition('foo'));
         $definition = new Definition('foo');
-        $this->registry->setDefinition('foo', $definition);
+        $this->registry->setDefinition($definition);
         $this->assertSame($definition, $this->registry->getDefinition('foo'));
     }
 
@@ -290,7 +290,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
 
     public function testHasDefinitionFollowsAlias() : void
     {
-        $this->registry->setDefinition('bar', new Definition('bar'));
+        $this->registry->setDefinition(new Definition('bar'));
         $this->registry->setAlias('foo', 'bar');
         $this->assertTrue($this->registry->hasDefinition('foo'));
     }
@@ -314,20 +314,34 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         );
     }
 
-    public function testSetDefinitionFollowsAlias() : void
+    public function testSetDefinitionRefusesAnAliasedServiceName() : void
     {
         $definition = new Definition('bar');
+        $this->registry->setDefinition($definition);
         $this->registry->setAlias('foo', 'bar');
-        $this->registry->setDefinition('foo', $definition);
+
+        try {
+            $this->registry->setDefinition(new Definition('foo'));
+            $this->fail('Expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertSame($definition, $this->registry->getDefinition('bar'));
+        }
+    }
+
+    public function testSetDefinitionAcceptsANewDefinitionMadeThroughAnAlias() : void
+    {
+        $this->registry->setAlias('foo', 'bar');
+        $definition = $this->registry->newDefinition('foo');
+        $this->registry->setDefinition($definition);
+        $this->assertSame($definition, $this->registry->getDefinition('bar'));
 
         $this->registry->unsetAlias('foo');
-        $this->assertSame($definition, $this->registry->getDefinition('bar'));
         $this->assertFalse($this->registry->hasDefinition('foo'));
     }
 
     public function testUnsetDefinitionFollowsAlias() : void
     {
-        $this->registry->setDefinition('bar', new Definition('bar'));
+        $this->registry->setDefinition(new Definition('bar'));
         $this->registry->setAlias('foo', 'bar');
         $this->registry->unsetDefinition('foo');
         $this->assertFalse($this->registry->hasDefinition('bar'));
@@ -340,7 +354,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->registry
             ->setInstance('a', new FakeService(), ServiceLifetime::SCOPED);
 
-        $this->registry->setDefinition('a', new Definition('a'));
+        $this->registry->setDefinition(new Definition('a'));
         $this->registry->setInstance('b', $singleton, ServiceLifetime::SINGLETON);
         $this->registry->setAlias('a', 'b');
 
@@ -361,7 +375,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $service = new FakeService();
         $definition = new Definition('p');
         $this->registry->setInstance('p', $service, ServiceLifetime::SCOPED);
-        $this->registry->setDefinition('p', $definition);
+        $this->registry->setDefinition($definition);
         $this->registry->setAlias('q', 'p');
 
         try {
@@ -378,7 +392,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $service = new FakeService();
         $definition = new Definition('b');
         $this->registry->setInstance('b', $service, ServiceLifetime::SINGLETON);
-        $this->registry->setDefinition('b', $definition);
+        $this->registry->setDefinition($definition);
         $this->registry->setAlias('a', 'b');
         $this->registry->setAlias('a', 'c');
 
@@ -391,7 +405,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $service = new FakeService();
         $definition = new Definition('c');
         $this->registry->setInstance('c', $service, ServiceLifetime::SINGLETON);
-        $this->registry->setDefinition('c', $definition);
+        $this->registry->setDefinition($definition);
         $this->registry->setAlias('a', 'c');
 
         $this->assertSame($service, $this->registry->getInstance('a'));

@@ -51,6 +51,21 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('db.replica', $definition->getServiceName());
     }
 
+    public function testServiceNameDoesNotChange() : void
+    {
+        $definition = new Definition('db.replica');
+
+        $definition->setClass(FakeService::class)
+            ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService())
+            ->addExtender(fn (IocContainer $ioc, object $service) : null => null)
+            ->setLifetime(ServiceLifetime::SINGLETON);
+
+        $this->assertSame('db.replica', $definition->getServiceName());
+        $definition->buildInstance($this->ioc);
+        $definition->unsetClass()->unsetFactory()->unsetExtenders();
+        $this->assertSame('db.replica', $definition->getServiceName());
+    }
+
     public function testFactory() : void
     {
         $definition = new Definition(FakeService::class);
