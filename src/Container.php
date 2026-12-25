@@ -39,6 +39,7 @@ class Container implements IocContainer
     public function __clone()
     {
         // a clone starts without the builds its original has in progress
+        $this->fibers = [];
         $this->resolving = [];
     }
 

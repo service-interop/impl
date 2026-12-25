@@ -170,40 +170,40 @@ class Registry implements ServiceRegistry
      */
     public function getAlias(string $serviceName) : string
     {
-        $alias = $this->aliases[$serviceName]
+        $target = $this->aliases[$serviceName]
             ?? throw ServiceException::noAlias($serviceName);
 
         // setAlias() refuses cycles, so the chain ends
-        while (isset($this->aliases[$alias])) {
-            $alias = $this->aliases[$alias];
+        while (isset($this->aliases[$target])) {
+            $target = $this->aliases[$target];
         }
 
-        return $alias;
+        return $target;
     }
 
     /**
      * @inheritdoc
      */
-    public function setAlias(string $serviceName, string $alias) : void
+    public function setAlias(string $from, string $to) : void
     {
-        $chain = [$serviceName, $alias];
-        $next = $alias;
+        $chain = [$from, $to];
+        $next = $to;
 
-        while ($next !== $serviceName && isset($this->aliases[$next])) {
+        while ($next !== $from && isset($this->aliases[$next])) {
             $next = $this->aliases[$next];
             $chain[] = $next;
         }
 
-        if ($next === $serviceName) {
+        if ($next === $from) {
             throw ServiceException::aliasCycle($chain);
         }
 
-        if (! $this->hasAlias($serviceName)) {
-            $this->unsetInstance($serviceName);
-            $this->unsetDefinition($serviceName);
+        if (! $this->hasAlias($from)) {
+            $this->unsetInstance($from);
+            $this->unsetDefinition($from);
         }
 
-        $this->aliases[$serviceName] = $alias;
+        $this->aliases[$from] = $to;
     }
 
     /**

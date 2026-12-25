@@ -20,7 +20,7 @@ class ServiceException extends RuntimeException implements ServiceThrowable
     public static function aliasedDefinition(string $serviceName) : self
     {
         return new self(
-            "Cannot set a definition for '{$serviceName}', which has an alias",
+            "Cannot set a definition for '{$serviceName}', which is an alias",
         );
     }
 
@@ -55,7 +55,7 @@ class ServiceException extends RuntimeException implements ServiceThrowable
 
     public static function noAlias(string $serviceName) : self
     {
-        return new self("No alias for service '{$serviceName}'");
+        return new self("Service '{$serviceName}' is not an alias");
     }
 
     public static function noClass(string $serviceName) : self

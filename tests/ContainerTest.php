@@ -9,6 +9,7 @@ use IocInterop\Interface\IocThrowable;
 use ReflectionProperty;
 use RuntimeException;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
+use ServiceInterop\Impl\Fake\FakeCloningService;
 use ServiceInterop\Impl\Fake\FakeDecorator;
 use ServiceInterop\Impl\Fake\FakeHeldFailureService;
 use ServiceInterop\Impl\Fake\FakeMissingDependency;
@@ -578,6 +579,33 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             [],
             (new ReflectionProperty($kept[0], 'resolving'))->getValue($kept[0]),
         );
+    }
+
+    public function testCloneTakenDuringABuildInsideAFiberSerializes() : void
+    {
+        $this->registry
+            ->getDefinition(FakeCloningService::class)
+            ->setLifetime(ServiceLifetime::TRANSIENT);
+
+        FakeCloningService::$container = $this->container;
+        FakeCloningService::$clone = null;
+
+        $fiber = new Fiber(
+            fn () => $this->container->getService(FakeCloningService::class),
+        );
+
+        $fiber->start();
+        $clone = FakeCloningService::$clone;
+        FakeCloningService::$clone = null;
+
+        $this->assertInstanceOf(Container::class, $clone);
+
+        $this->assertSame(
+            [],
+            (new ReflectionProperty($clone, 'fibers'))->getValue($clone),
+        );
+
+        $this->assertInstanceOf(Container::class, unserialize(serialize($clone)));
     }
 
     public function testGetServiceNumericName() : void
