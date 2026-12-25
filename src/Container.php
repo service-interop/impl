@@ -32,7 +32,7 @@ class Container implements IocContainer
      */
     protected array $fibers = [];
 
-    public function __construct(protected ServiceRegistry $registry)
+    public function __construct(protected ServiceRegistry $services)
     {
     }
 
@@ -50,7 +50,7 @@ class Container implements IocContainer
     {
         $serviceName = $this->finalName($serviceName);
 
-        if ($this->registry->hasInstance($serviceName)) {
+        if ($this->services->hasInstance($serviceName)) {
             return true;
         }
 
@@ -80,8 +80,8 @@ class Container implements IocContainer
         try {
             $finalName = $this->finalName($serviceName);
 
-            return $this->registry->hasInstance($finalName)
-                ? $this->registry->getInstance($finalName)
+            return $this->services->hasInstance($finalName)
+                ? $this->services->getInstance($finalName)
                 : $this->newService($finalName);
         } catch (IocThrowable $e) {
             throw $e;
@@ -96,8 +96,8 @@ class Container implements IocContainer
      */
     protected function finalName(string $serviceName) : string
     {
-        return $this->registry->hasAlias($serviceName)
-            ? $this->registry->getAlias($serviceName)
+        return $this->services->hasAlias($serviceName)
+            ? $this->services->getAlias($serviceName)
             : $serviceName;
     }
 
@@ -122,16 +122,16 @@ class Container implements IocContainer
         }
 
         // the registry would follow the new alias and share under another name
-        if ($this->registry->hasAlias($serviceName)) {
+        if ($this->services->hasAlias($serviceName)) {
             throw ContainerException::aliasedDuringBuild($serviceName);
         }
 
         // another fiber may have set the instance while this one was building it
-        if ($this->registry->hasInstance($serviceName)) {
-            $service = $this->registry->getInstance($serviceName);
+        if ($this->services->hasInstance($serviceName)) {
+            $service = $this->services->getInstance($serviceName);
         }
 
-        $this->registry->setInstance($serviceName, $service, $lifetime);
+        $this->services->setInstance($serviceName, $service, $lifetime);
         return $service;
     }
 
@@ -205,9 +205,9 @@ class Container implements IocContainer
     protected function definitionFor(string $serviceName) : ServiceDefinition
     {
         // an unknown name gets a definition that is not retained
-        return $this->registry->hasDefinition($serviceName)
-            ? $this->registry->getDefinition($serviceName)
-            : $this->registry->newDefinition($serviceName);
+        return $this->services->hasDefinition($serviceName)
+            ? $this->services->getDefinition($serviceName)
+            : $this->services->newDefinition($serviceName);
     }
 
     protected function isInstantiable(string $class) : bool

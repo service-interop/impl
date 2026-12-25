@@ -12,11 +12,11 @@ use ServiceInterop\Interface\ServiceRegistry;
 class ContainerFactory implements IocContainerFactory
 {
     public function __construct(
-        protected ServiceRegistry $registry,
+        protected ServiceRegistry $services,
         ServiceProvider ...$providers,
     ) {
         foreach ($providers as $provider) {
-            $provider->registerServices($this->registry);
+            $provider->registerServices($this->services);
         }
     }
 
@@ -26,7 +26,7 @@ class ContainerFactory implements IocContainerFactory
     public function newContainer() : IocContainer
     {
         // each container starts a new scope; containers share the registry
-        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
-        return new Container($this->registry);
+        $this->services->unsetInstances(ServiceLifetime::SCOPED);
+        return new Container($this->services);
     }
 }
