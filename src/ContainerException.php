@@ -28,10 +28,10 @@ class ContainerException extends RuntimeException implements IocThrowable
     }
 
     /**
-     * @param array<array-key> $path
+     * @param array<array-key> $chain
      */
-    public static function circularDependency(array $path) : self
+    public static function circularDependency(array $chain) : self
     {
-        return new self('Circular service dependency: ' . implode(' -> ', $path));
+        return new self('Circular service dependency: ' . implode(' -> ', $chain));
     }
 }
