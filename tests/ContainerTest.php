@@ -386,6 +386,36 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($one->getReturn(), $this->container->getService('foo'));
     }
 
+    public function testGetServiceInAFiberStartedBeneathABuildOutsideAnyFiber() : void
+    {
+        $task = new Fiber(fn () => $this->container->getService('foo'));
+
+        $this->registry->getDefinition('foo')->setFactory(
+            function (IocContainer $ioc) use ($task) : FakeService {
+                if (Fiber::getCurrent() !== null) {
+                    Fiber::suspend();
+                    return new FakeService();
+                }
+
+                // an event loop waits outside any fiber by running its tasks from a fiber of its own
+                $loop = new Fiber(
+                    function () use ($task) : void {
+                        $task->start();
+                        $task->resume();
+                    },
+                );
+
+                $loop->start();
+                return new FakeService();
+            },
+        );
+
+        $service = $this->container->getService('foo');
+
+        $this->assertInstanceOf(FakeService::class, $task->getReturn());
+        $this->assertSame($task->getReturn(), $service);
+    }
+
     public function testGetServiceBuildsOneServiceTwiceInOneFiber() : void
     {
         $this->registry

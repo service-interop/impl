@@ -169,15 +169,19 @@ class Container implements IocContainer
 
     /**
      * Is the record under the key on the current call stack? The record for
-     * this object, kept outside any fiber, always is; a fiber's record is only
-     * while that fiber is running, not while it is suspended.
+     * this object, kept outside any fiber, is only outside any fiber; a
+     * fiber's record is only while that fiber is running, not while it is
+     * suspended.
      */
     protected function onCallStack(int $key) : bool
     {
-        $fiber = ($this->fibers[$key] ?? null)?->get();
+        if ($key === spl_object_id($this)) {
+            // an event loop waiting beneath the build runs fibers not part of it
+            return Fiber::getCurrent() === null;
+        }
 
-        return $key === spl_object_id($this)
-            || ($fiber instanceof Fiber && $fiber->isRunning());
+        $fiber = ($this->fibers[$key] ?? null)?->get();
+        return $fiber instanceof Fiber && $fiber->isRunning();
     }
 
     /**

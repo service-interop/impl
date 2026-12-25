@@ -124,12 +124,16 @@ try {
 Each fiber keeps its own record of the services it is building, so two fibers
 can build the same service at once. A build also checks the records of fibers
 still running beneath it, so a cycle through a fiber started while building a
-service is detected. For a shared service, an instance set under its name while
-it is being built, by another fiber or by the build itself, is the one kept,
-and the object the build returns is discarded; if its name becomes an alias
-while it is being built, the container throws a `ContainerException`. A clone
-starts with no record, so a clone taken while building a service does not see
-that build, and a cycle through a clone is not detected.
+service is detected. A build inside a fiber does not check the record kept
+outside any fiber, since an event loop run there to wait, as Revolt runs one,
+starts fibers that are not part of that build; a cycle through a fiber started
+by a build outside any fiber is detected one build later. For a shared service,
+an instance set under its name while it is being built, by another fiber or by
+the build itself, is the one kept, and the object the build returns is
+discarded; if its name becomes an alias while it is being built, the container
+throws a `ContainerException`. A clone starts with no record, so a clone taken
+while building a service does not see that build, and a cycle through a clone is
+not detected.
 
 ## Classes
 
