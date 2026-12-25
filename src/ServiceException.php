@@ -53,11 +53,6 @@ class ServiceException extends RuntimeException implements ServiceThrowable
         );
     }
 
-    public static function noAlias(string $serviceName) : self
-    {
-        return new self("Service '{$serviceName}' is not an alias");
-    }
-
     public static function noClass(string $serviceName) : self
     {
         return new self("No class for service '{$serviceName}'");

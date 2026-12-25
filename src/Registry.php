@@ -39,7 +39,7 @@ class Registry implements ServiceRegistry
      */
     public function hasInstance(string $serviceName) : bool
     {
-        return isset($this->instances[$this->finalName($serviceName)]);
+        return isset($this->instances[$this->getAlias($serviceName)]);
     }
 
     /**
@@ -47,7 +47,7 @@ class Registry implements ServiceRegistry
      */
     public function getInstance(string $serviceName) : object
     {
-        $serviceName = $this->finalName($serviceName);
+        $serviceName = $this->getAlias($serviceName);
 
         return $this->instances[$serviceName]
             ?? throw ServiceException::noInstance($serviceName);
@@ -62,7 +62,7 @@ class Registry implements ServiceRegistry
         string $lifetime,
     ) : void
     {
-        $serviceName = $this->finalName($serviceName);
+        $serviceName = $this->getAlias($serviceName);
 
         if ($lifetime === ServiceLifetime::TRANSIENT) {
             throw ServiceException::transientInstance($serviceName);
@@ -88,7 +88,7 @@ class Registry implements ServiceRegistry
      */
     public function unsetInstance(string $serviceName) : void
     {
-        $serviceName = $this->finalName($serviceName);
+        $serviceName = $this->getAlias($serviceName);
         unset($this->instances[$serviceName], $this->lifetimes[$serviceName]);
     }
 
@@ -112,7 +112,7 @@ class Registry implements ServiceRegistry
      */
     public function hasDefinition(string $serviceName) : bool
     {
-        return isset($this->definitions[$this->finalName($serviceName)]);
+        return isset($this->definitions[$this->getAlias($serviceName)]);
     }
 
     /**
@@ -120,7 +120,7 @@ class Registry implements ServiceRegistry
      */
     public function getDefinition(string $serviceName) : ServiceDefinition
     {
-        $serviceName = $this->finalName($serviceName);
+        $serviceName = $this->getAlias($serviceName);
 
         return $this->definitions[$serviceName] ??= $this->newDefinition(
             $serviceName,
@@ -132,7 +132,7 @@ class Registry implements ServiceRegistry
      */
     public function newDefinition(string $serviceName) : ServiceDefinition
     {
-        return new Definition($this->finalName($serviceName));
+        return new Definition($this->getAlias($serviceName));
     }
 
     /**
@@ -154,7 +154,7 @@ class Registry implements ServiceRegistry
      */
     public function unsetDefinition(string $serviceName) : void
     {
-        unset($this->definitions[$this->finalName($serviceName)]);
+        unset($this->definitions[$this->getAlias($serviceName)]);
     }
 
     /**
@@ -170,7 +170,7 @@ class Registry implements ServiceRegistry
      */
     public function getAlias(string $from) : string
     {
-        $target = $this->aliases[$from] ?? throw ServiceException::noAlias($from);
+        $target = $from;
 
         // setAlias() refuses cycles, so the chain ends
         while (isset($this->aliases[$target])) {
@@ -211,16 +211,5 @@ class Registry implements ServiceRegistry
     public function unsetAlias(string $from) : void
     {
         unset($this->aliases[$from]);
-    }
-
-    /**
-     * @param non-empty-string $serviceName
-     * @return non-empty-string
-     */
-    protected function finalName(string $serviceName) : string
-    {
-        return $this->hasAlias($serviceName)
-            ? $this->getAlias($serviceName)
-            : $serviceName;
     }
 }

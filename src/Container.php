@@ -48,7 +48,7 @@ class Container implements IocContainer
      */
     public function hasService(string $serviceName) : bool
     {
-        $serviceName = $this->finalName($serviceName);
+        $serviceName = $this->services->getAlias($serviceName);
 
         if ($this->services->hasInstance($serviceName)) {
             return true;
@@ -78,7 +78,7 @@ class Container implements IocContainer
     public function getService(string $serviceName) : object
     {
         try {
-            $finalName = $this->finalName($serviceName);
+            $finalName = $this->services->getAlias($serviceName);
 
             return $this->services->hasInstance($finalName)
                 ? $this->services->getInstance($finalName)
@@ -88,17 +88,6 @@ class Container implements IocContainer
         } catch (Throwable $e) {
             throw ContainerException::cannotGetService($serviceName, $e);
         }
-    }
-
-    /**
-     * @param non-empty-string $serviceName
-     * @return non-empty-string
-     */
-    protected function finalName(string $serviceName) : string
-    {
-        return $this->services->hasAlias($serviceName)
-            ? $this->services->getAlias($serviceName)
-            : $serviceName;
     }
 
     /**

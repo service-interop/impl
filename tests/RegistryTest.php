@@ -209,8 +209,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
 
     public function testGetAliasWithoutAlias() : void
     {
-        $this->expectException(ServiceThrowable::class);
-        $this->registry->getAlias('foo');
+        $this->assertSame('foo', $this->registry->getAlias('foo'));
     }
 
     public function testGetAliasFollowsChain() : void
