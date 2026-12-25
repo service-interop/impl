@@ -160,18 +160,17 @@ class Registry implements ServiceRegistry
     /**
      * @inheritdoc
      */
-    public function hasAlias(string $serviceName) : bool
+    public function hasAlias(string $from) : bool
     {
-        return isset($this->aliases[$serviceName]);
+        return isset($this->aliases[$from]);
     }
 
     /**
      * @inheritdoc
      */
-    public function getAlias(string $serviceName) : string
+    public function getAlias(string $from) : string
     {
-        $target = $this->aliases[$serviceName]
-            ?? throw ServiceException::noAlias($serviceName);
+        $target = $this->aliases[$from] ?? throw ServiceException::noAlias($from);
 
         // setAlias() refuses cycles, so the chain ends
         while (isset($this->aliases[$target])) {
@@ -209,9 +208,9 @@ class Registry implements ServiceRegistry
     /**
      * @inheritdoc
      */
-    public function unsetAlias(string $serviceName) : void
+    public function unsetAlias(string $from) : void
     {
-        unset($this->aliases[$serviceName]);
+        unset($this->aliases[$from]);
     }
 
     /**
