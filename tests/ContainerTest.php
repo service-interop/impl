@@ -562,6 +562,49 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testGetServiceNamesCircularPathInCallStackOrderAcrossThreeFibers() : void
+    {
+        $p = new Fiber(fn () => $this->container->getService('p'));
+        $o = new Fiber(fn () => $this->container->getService('o'));
+
+        $this->services->definition('p')->setFactory(
+            function (IocContainer $ioc) : object {
+                Fiber::suspend();
+                return $ioc->getService('x');
+            },
+        );
+
+        $this->services->definition('o')->setFactory(
+            function (IocContainer $ioc) use ($p) : object {
+                Fiber::suspend();
+                $p->resume();
+                return new FakeService();
+            },
+        );
+
+        $this->services->definition('x')->setFactory(
+            function (IocContainer $ioc) use ($o) : object {
+                $o->resume();
+                return new FakeService();
+            },
+        );
+
+        // p's record is made before o's, the reverse of their order on the call stack
+        $p->start();
+        $o->start();
+        $fiber = new Fiber(fn () => $this->container->getService('x'));
+
+        try {
+            $fiber->start();
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                'Circular service dependency: x -> o -> p -> x',
+                $e->getMessage(),
+            );
+        }
+    }
+
     public function testGetServiceDetectsCircularDependencyInFiber() : void
     {
         $this->services

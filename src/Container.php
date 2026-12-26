@@ -7,6 +7,7 @@ use Fiber;
 use IocInterop\Interface\IocContainer;
 use IocInterop\Interface\IocThrowable;
 use ReflectionClass;
+use ReflectionFiber;
 use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceRegistry;
@@ -133,27 +134,22 @@ class Container implements IocContainer
      */
     protected function startResolving(string $serviceName) : void
     {
-        $fiber = Fiber::getCurrent();
-        $key = spl_object_id($fiber ?? $this);
-        $records = $this->resolving;
-        unset($records[$key]);
-
-        // this fiber holds the innermost build, so its record comes last
-        $records[$key] = $this->resolving[$key] ?? [];
         $building = [];
 
-        foreach ($records as $other => $resolving) {
-            if ($this->onCallStack($other)) {
+        foreach ($this->resolving as $key => $resolving) {
+            if ($this->onCallStack($key)) {
                 $building += $resolving;
             }
         }
 
         if (isset($building[$serviceName])) {
             throw ContainerException::circularDependency(
-                [...array_keys($building), $serviceName],
+                [...$this->resolvingPath(), $serviceName],
             );
         }
 
+        $fiber = Fiber::getCurrent();
+        $key = spl_object_id($fiber ?? $this);
         $this->resolving[$key][$serviceName] = true;
 
         if ($fiber !== null) {
@@ -167,6 +163,53 @@ class Container implements IocContainer
      * fiber's record is only while that fiber is running, not while it is
      * suspended.
      */
+
+    /**
+     * @return array-key[]
+     */
+    protected function resolvingPath() : array
+    {
+        $current = Fiber::getCurrent();
+        $depths = [];
+
+        foreach (array_keys($this->resolving) as $key) {
+            if ($this->onCallStack($key)) {
+                $fiber = ($this->fibers[$key] ?? null)?->get();
+
+                $depths[$key] = $current === null
+                    ? 0
+                    : $this->callDepth($fiber, $current);
+            }
+        }
+
+        // the outermost build comes first
+        arsort($depths);
+        $path = [];
+
+        foreach (array_keys($depths) as $key) {
+            $path += $this->resolving[$key];
+        }
+
+        return array_keys($path);
+    }
+
+    protected function callDepth(?object $fiber, object $current) : int
+    {
+        $depth = 0;
+
+        while ($fiber instanceof Fiber && $fiber !== $current) {
+            // a fiber waiting on another is paused in its start() or resume() call
+            $frame = (new ReflectionFiber($fiber))
+                ->getTrace(DEBUG_BACKTRACE_PROVIDE_OBJECT)[0]
+                ?? null;
+
+            $fiber = is_array($frame) ? $frame['object'] ?? null : null;
+            $depth ++;
+        }
+
+        return $depth;
+    }
+
     protected function onCallStack(int $key) : bool
     {
         if ($key === spl_object_id($this)) {
