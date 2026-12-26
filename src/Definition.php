@@ -41,7 +41,7 @@ class Definition implements ServiceDefinition
     /**
      * @param service_name_string $serviceName
      */
-    public function __construct(protected string $serviceName)
+    public function __construct(protected readonly string $serviceName)
     {
     }
 

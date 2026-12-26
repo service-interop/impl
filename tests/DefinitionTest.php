@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace ServiceInterop\Impl;
 
+use Error;
 use Fiber;
 use Generator;
 use IocInterop\Interface\IocContainer;
@@ -64,6 +65,18 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         $definition->buildInstance($this->ioc);
         $definition->unsetClass()->unsetFactory()->unsetExtenders();
         $this->assertSame('db.replica', $definition->getServiceName());
+    }
+
+    public function testServiceNameSurvivesAnotherConstruct() : void
+    {
+        $definition = new Definition('db.replica');
+
+        try {
+            $definition->__construct('db.primary');
+            $this->fail('expected an Error');
+        } catch (Error) {
+            $this->assertSame('db.replica', $definition->getServiceName());
+        }
     }
 
     public function testFactory() : void
