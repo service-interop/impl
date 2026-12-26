@@ -100,7 +100,7 @@ A definition without a factory builds its class, or the service name as a
 class, by calling its constructor with no arguments, which fails for a
 constructor that requires arguments. To autowire constructor arguments, extend
 `Definition` and override `newInstanceOf()`, and extend `Registry` to return
-that class from `newDefinition()`, built for `$this->finalName($serviceName)` so
+that class from `newDefinition()`, built for `$this->getAlias($serviceName)` so
 that the registry still follows aliases.
 
 The registry and definitions throw a `ServiceException`. When a definition

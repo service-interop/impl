@@ -66,6 +66,25 @@ class ReadmeTest extends \PHPUnit\Framework\TestCase
         );
     }
 
+    public function testProseMethodsExist() : void
+    {
+        $readme = (string) file_get_contents(
+            dirname(__DIR__) . DIRECTORY_SEPARATOR . 'README.md',
+        );
+
+        $prose = (string) preg_replace('/```.*?```/s', '', $readme);
+        preg_match_all('/\$this->(\w+)\(/', $prose, $matches);
+        $this->assertNotEmpty($matches[1]);
+
+        foreach ($matches[1] as $name) {
+            $this->assertTrue(
+                method_exists(Registry::class, $name)
+                    || method_exists(Definition::class, $name),
+                "README prose calls \$this->{$name}(), which does not exist",
+            );
+        }
+    }
+
     /**
      * @return string[]
      */
