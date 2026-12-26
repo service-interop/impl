@@ -335,6 +335,21 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testSetAliasCycleWhenRepointingAnAlias() : void
+    {
+        $this->registry->setAlias('foo', 'bar');
+        $this->registry->setAlias('bar', 'baz');
+
+        try {
+            // foo ends at baz, but passes through bar on the way
+            $this->registry->setAlias('bar', 'foo');
+            $this->fail('Expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            // the alias keeps its old target
+            $this->assertSame('baz', $this->registry->getAlias('bar'));
+        }
+    }
+
     public function testSetAliasReplacesWithoutCycle() : void
     {
         $this->registry->setAlias('foo', 'bar');
