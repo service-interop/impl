@@ -12,6 +12,26 @@ use ServiceInterop\Interface\ServiceLifetime;
 class LifetimeCheckingContainer extends Container
 {
     /**
+     * The captive dependency found during each build in progress, thrown
+     * again when that build ends, so a factory that catches it still fails.
+     *
+     * @var array<array-key, ContainerException>
+     */
+    protected array $captives = [];
+
+    public function __clone()
+    {
+        parent::__clone();
+        $this->captives = [];
+    }
+
+    public function __wakeup() : void
+    {
+        parent::__wakeup();
+        $this->captives = [];
+    }
+
+    /**
      * @param non-empty-string $serviceName
      */
     protected function serviceFor(string $serviceName) : object
@@ -27,7 +47,11 @@ class LifetimeCheckingContainer extends Container
      */
     protected function checkLifetime(string $serviceName) : void
     {
-        if ($this->lifetimeOf($serviceName) !== ServiceLifetime::SCOPED) {
+        // a name it cannot build fails on its own when the build starts
+        if (
+            ! $this->hasService($serviceName)
+            || $this->lifetimeOf($serviceName) !== ServiceLifetime::SCOPED
+        ) {
             return;
         }
 
@@ -55,8 +79,28 @@ class LifetimeCheckingContainer extends Container
                     . ($default ? ' by default' : '')
                     . ')';
 
-                throw ContainerException::captiveDependency($chain);
+                $e = ContainerException::captiveDependency($chain);
+
+                foreach ($path as $name) {
+                    $this->captives[$name] = $e;
+                }
+
+                throw $e;
             }
+        }
+    }
+
+    /**
+     * @param non-empty-string $serviceName
+     */
+    protected function stopResolving(string $serviceName) : void
+    {
+        parent::stopResolving($serviceName);
+
+        if (isset($this->captives[$serviceName])) {
+            $e = $this->captives[$serviceName];
+            unset($this->captives[$serviceName]);
+            throw $e;
         }
     }
 
