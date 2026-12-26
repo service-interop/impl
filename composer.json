@@ -36,7 +36,7 @@
         }
     },
     "scripts": {
-        "analyze": "./vendor/bin/phpstan",
+        "analyze": "./vendor/bin/phpstan --memory-limit=256M",
         "check": "composer test && composer analyze && composer cs-clear && composer cs-check",
         "cs-check": "./vendor/bin/php-styler check",
         "cs-clear": "./vendor/bin/php-styler clear-cache",
