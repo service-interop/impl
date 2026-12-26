@@ -6,6 +6,7 @@ namespace ServiceInterop\Impl;
 use Fiber;
 use IocInterop\Interface\IocContainer;
 use IocInterop\Interface\IocThrowable;
+use RuntimeException;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
 use ServiceInterop\Impl\Fake\FakeCurrentUserProvider;
 use ServiceInterop\Impl\Fake\FakeService;
@@ -120,17 +121,23 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
     /**
      * @param non-empty-string $serviceName
      */
-    protected function assertCaptive(string $serviceName, string $message) : void
+    protected function assertCaptive(
+        string $serviceName,
+        string $message,
+    ) : IocThrowable
     {
         try {
             $this->container->getService($serviceName);
-            $this->fail('expected an IocThrowable');
         } catch (IocThrowable $e) {
             $this->assertSame(
                 "Captive service dependency: {$message}",
                 $e->getMessage(),
             );
+
+            return $e;
         }
+
+        $this->fail('expected an IocThrowable');
     }
 
     public function testSingletonRetainingScopedDefinition() : void
@@ -325,6 +332,54 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertResumedTaskPasses($task);
     }
 
+    public function testFailedScopedBuildIsTheCaptiveErrorsPrevious() : void
+    {
+        // a SCOPED service that needs the request, which no one has set yet
+        $this->define('app', ServiceLifetime::SINGLETON, 'user');
+        $this->define('user', ServiceLifetime::SCOPED, 'request');
+        $e = $this->assertCaptive('app', 'app (SINGLETON) -> user (SCOPED)');
+
+        $this->assertSame(
+            "Cannot get service 'request': Cannot build service 'request': "
+                . "'request' is not a class",
+            $e->getPrevious()?->getMessage(),
+        );
+    }
+
+    public function testThrowingScopedFactoryIsTheCaptiveErrorsPrevious() : void
+    {
+        $failure = new RuntimeException('no session');
+        $this->define('app', ServiceLifetime::SINGLETON, 'user');
+
+        $this->services
+            ->definition('user')
+            ->setLifetime(ServiceLifetime::SCOPED)
+            ->setFactory(fn (IocContainer $ioc) : object => throw $failure);
+
+        $e = $this->assertCaptive('app', 'app (SINGLETON) -> user (SCOPED)');
+        $this->assertSame($failure, $e->getPrevious());
+    }
+
+    public function testFailedBuildOutsideAnySingletonKeepsItsOwnError() : void
+    {
+        $this->services
+            ->definition('user')
+            ->setFactory(
+                fn (IocContainer $ioc) : object
+                    => throw new RuntimeException('no session'),
+            );
+
+        try {
+            $this->container->getService('user');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                "Cannot get service 'user': no session",
+                $e->getMessage(),
+            );
+        }
+    }
+
     public function testServiceBuiltBeyondWhatHasServiceSaysIsChecked() : void
     {
         // a definition that binds the abstract class to a concrete one
@@ -357,7 +412,10 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         $this->define('app', ServiceLifetime::SINGLETON, 'controller');
         $this->define('controller', ServiceLifetime::SCOPED, 'user');
         $this->define('user', ServiceLifetime::SCOPED);
-        $this->assertCaptive('app', 'app (SINGLETON) -> controller (SCOPED)');
+        $e = $this->assertCaptive('app', 'app (SINGLETON) -> controller (SCOPED)');
+
+        // the controller may keep the user, so its own build succeeds
+        $this->assertNull($e->getPrevious());
     }
 
     public function testTransientBuildResumedDuringASingletonBuildIsNotFlagged() : void

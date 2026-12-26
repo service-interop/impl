@@ -30,9 +30,16 @@ class ContainerException extends RuntimeException implements IocThrowable
     /**
      * @param string[] $chain
      */
-    public static function captiveDependency(array $chain) : self
+    public static function captiveDependency(
+        array $chain,
+        ?Throwable $previous = null,
+    ) : self
     {
-        return new self('Captive service dependency: ' . implode(' -> ', $chain));
+        return new self(
+            'Captive service dependency: ' . implode(' -> ', $chain),
+            0,
+            $previous,
+        );
     }
 
     /**

@@ -5,6 +5,7 @@ namespace ServiceInterop\Impl;
 
 use Fiber;
 use ServiceInterop\Interface\ServiceLifetime;
+use Throwable;
 
 /**
  * A container that throws when a SINGLETON being built fetches a SCOPED
@@ -18,9 +19,18 @@ class LifetimeCheckingContainer extends Container
     protected function serviceFor(string $serviceName) : object
     {
         $chain = $this->captiveChain($serviceName);
-        $service = parent::serviceFor($serviceName);
 
-        // thrown after the build, so a name it cannot build fails on its own
+        try {
+            $service = parent::serviceFor($serviceName);
+        } catch (Throwable $e) {
+            // a name it cannot build at all fails on its own
+            if ($chain === null || ! $this->hasService($serviceName)) {
+                throw $e;
+            }
+
+            throw ContainerException::captiveDependency($chain, $e);
+        }
+
         if ($chain !== null) {
             throw ContainerException::captiveDependency($chain);
         }
