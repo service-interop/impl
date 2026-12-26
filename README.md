@@ -27,17 +27,17 @@ class AppProvider implements ServiceProvider
     public function registerServices(ServiceRegistry $services) : void
     {
         // a factory gets the container
-        $services->getDefinition(PDO::class)
+        $services->definition(PDO::class)
             ->setFactory(fn (IocContainer $ioc) : PDO => new PDO('sqlite::memory:'))
             ->setLifetime(ServiceLifetime::SINGLETON);
 
-        $services->getDefinition(UserRepository::class)
+        $services->definition(UserRepository::class)
             ->setFactory(fn (IocContainer $ioc) : UserRepository => new UserRepository(
                 $this->getTypedServiceOrThrow($ioc, PDO::class),
             ));
 
         // an extender gets the container, then the service
-        $services->getDefinition(Logger::class)
+        $services->definition(Logger::class)
             ->addExtender(function (IocContainer $ioc, Logger $logger) : void {
                 $logger->level = 'debug';
             });

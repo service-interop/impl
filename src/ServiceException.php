@@ -58,6 +58,11 @@ class ServiceException extends RuntimeException implements ServiceThrowable
         return new self("No class for service '{$serviceName}'");
     }
 
+    public static function noDefinition(string $serviceName) : self
+    {
+        return new self("No definition for service '{$serviceName}'");
+    }
+
     public static function noFactory(string $serviceName) : self
     {
         return new self("No factory for service '{$serviceName}'");

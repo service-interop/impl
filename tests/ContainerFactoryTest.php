@@ -48,7 +48,7 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
     {
         $provider = new FakeProvider(
             function (ServiceRegistry $services) : void {
-                $services->getDefinition('foo')
+                $services->definition('foo')
                     ->setFactory(
                         fn (IocContainer $ioc) : FakeService => new FakeService(),
                     );
@@ -67,12 +67,12 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
     {
         $provider = new FakeProvider(
             function (ServiceRegistry $services) : void {
-                $services->getDefinition('scoped')
+                $services->definition('scoped')
                     ->setFactory(
                         fn (IocContainer $ioc) : FakeService => new FakeService(),
                     );
 
-                $services->getDefinition('singleton')
+                $services->definition('singleton')
                     ->setFactory(
                         fn (IocContainer $ioc) : FakeService => new FakeService(),
                     )

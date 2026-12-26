@@ -176,12 +176,19 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($definition, $this->registry->getDefinition('foo'));
     }
 
-    public function testGetDefinitionCreatesAndRetains() : void
+    public function testGetDefinitionWithoutDefinition() : void
     {
-        $definition = $this->registry->getDefinition('foo');
+        $this->expectException(ServiceThrowable::class);
+        $this->registry->getDefinition('foo');
+    }
+
+    public function testDefinitionCreatesAndRetains() : void
+    {
+        $definition = $this->registry->definition('foo');
         $this->assertSame('foo', $definition->getServiceName());
         $this->assertTrue($this->registry->hasDefinition('foo'));
         $this->assertSame($definition, $this->registry->getDefinition('foo'));
+        $this->assertSame($definition, $this->registry->definition('foo'));
     }
 
     public function testNewDefinitionIsNotRetained() : void
@@ -231,12 +238,30 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($definition, $this->registry->getDefinition('foo'));
     }
 
-    public function testGetDefinitionKeepsTheInstance() : void
+    public function testDefinitionSetsThroughSetDefinition() : void
+    {
+        $registry = new class extends Registry {
+            /** @var string[] */
+            public array $set = [];
+
+            public function setDefinition(ServiceDefinition $definition) : void
+            {
+                $this->set[] = $definition->getServiceName();
+                parent::setDefinition($definition);
+            }
+        };
+
+        $registry->definition('foo');
+        $registry->definition('foo');
+        $this->assertSame(['foo'], $registry->set);
+    }
+
+    public function testDefinitionKeepsTheInstance() : void
     {
         $service = new FakeService();
         $this->registry->setInstance('foo', $service, ServiceLifetime::SCOPED);
 
-        $this->registry->getDefinition('foo');
+        $this->registry->definition('foo');
         $this->assertSame($service, $this->registry->getInstance('foo'));
     }
 
@@ -364,8 +389,17 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
 
     public function testGetDefinitionFollowsAlias() : void
     {
+        $definition = new Definition('bar');
+        $this->registry->setDefinition($definition);
         $this->registry->setAlias('foo', 'bar');
-        $definition = $this->registry->getDefinition('foo');
+
+        $this->assertSame($definition, $this->registry->getDefinition('foo'));
+    }
+
+    public function testDefinitionFollowsAlias() : void
+    {
+        $this->registry->setAlias('foo', 'bar');
+        $definition = $this->registry->definition('foo');
 
         $this->assertSame('bar', $definition->getServiceName());
         $this->assertSame($definition, $this->registry->getDefinition('bar'));
@@ -494,7 +528,7 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
 
         $this->assertSame(
             '123',
-            $this->registry->getDefinition('123')->getServiceName(),
+            $this->registry->definition('123')->getServiceName(),
         );
 
         $this->registry->unsetInstances(ServiceLifetime::SCOPED);
