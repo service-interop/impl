@@ -129,18 +129,6 @@ class Registry implements ServiceRegistry
     /**
      * @inheritdoc
      */
-    public function definition(string $serviceName) : ServiceDefinition
-    {
-        if (! $this->hasDefinition($serviceName)) {
-            $this->setDefinition($this->newDefinition($serviceName));
-        }
-
-        return $this->getDefinition($serviceName);
-    }
-
-    /**
-     * @inheritdoc
-     */
     public function newDefinition(string $serviceName) : ServiceDefinition
     {
         return new Definition($this->getAlias($serviceName));
@@ -166,6 +154,18 @@ class Registry implements ServiceRegistry
     public function unsetDefinition(string $serviceName) : void
     {
         unset($this->definitions[$this->getAlias($serviceName)]);
+    }
+
+    /**
+     * @inheritdoc
+     */
+    public function definition(string $serviceName) : ServiceDefinition
+    {
+        if (! $this->hasDefinition($serviceName)) {
+            $this->setDefinition($this->newDefinition($serviceName));
+        }
+
+        return $this->getDefinition($serviceName);
     }
 
     /**
