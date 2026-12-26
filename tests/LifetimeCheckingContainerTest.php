@@ -6,6 +6,7 @@ namespace ServiceInterop\Impl;
 use Fiber;
 use IocInterop\Interface\IocContainer;
 use IocInterop\Interface\IocThrowable;
+use ServiceInterop\Impl\Fake\FakeAbstractService;
 use ServiceInterop\Impl\Fake\FakeCurrentUserProvider;
 use ServiceInterop\Impl\Fake\FakeService;
 use ServiceInterop\Interface\ServiceLifetime;
@@ -83,6 +84,37 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
                 ? fn (IocContainer $ioc) : object => new FakeService()
                 : $this->fetching($dependency),
         );
+    }
+
+    /**
+     * @param non-empty-string $serviceName
+     * @param Fiber<mixed, mixed, mixed, mixed> $task
+     */
+    protected function defineResuming(string $serviceName, Fiber $task) : void
+    {
+        // a scheduler running inside the SINGLETON's build resumes the task
+        $this->services
+            ->definition($serviceName)
+            ->setLifetime(ServiceLifetime::SINGLETON)
+            ->setFactory(
+                function (IocContainer $ioc) use ($task) : object {
+                    $task->resume();
+                    return new FakeService();
+                },
+            );
+    }
+
+    /**
+     * @param Fiber<mixed, mixed, mixed, mixed> $task
+     */
+    protected function assertResumedTaskPasses(Fiber $task) : void
+    {
+        $this->defineResuming('app', $task);
+        $app = new Fiber(fn () => $this->container->getService('app'));
+        $app->start();
+        $this->assertTrue($task->isTerminated());
+        $this->assertInstanceOf(FakeService::class, $task->getReturn());
+        $this->assertTrue($app->isTerminated());
     }
 
     /**
@@ -290,24 +322,126 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
 
         $task = new Fiber(fn () => $this->container->getService('controller'));
         $task->start();
+        $this->assertResumedTaskPasses($task);
+    }
 
-        // a scheduler running inside the SINGLETON's build resumes the task
+    public function testServiceBuiltBeyondWhatHasServiceSaysIsChecked() : void
+    {
+        // a definition that binds the abstract class to a concrete one
+        $definition = new class (FakeAbstractService::class) extends Definition {
+            protected function newInstanceOf(
+                IocContainer $ioc,
+                string $class,
+            ) : object
+            {
+                return new FakeService();
+            }
+        };
+
+        $this->services->setDefinition($definition);
+
+        $this->define(
+            'app',
+            ServiceLifetime::SINGLETON,
+            FakeAbstractService::class,
+        );
+
+        $this->assertCaptive(
+            'app',
+            'app (SINGLETON) -> ' . FakeAbstractService::class . ' (SCOPED)',
+        );
+    }
+
+    public function testScopedBuildBetweenIsNamedAsTheCaptive() : void
+    {
+        $this->define('app', ServiceLifetime::SINGLETON, 'controller');
+        $this->define('controller', ServiceLifetime::SCOPED, 'user');
+        $this->define('user', ServiceLifetime::SCOPED);
+        $this->assertCaptive('app', 'app (SINGLETON) -> controller (SCOPED)');
+    }
+
+    public function testTransientBuildResumedDuringASingletonBuildIsNotFlagged() : void
+    {
+        $this->define('user', ServiceLifetime::SCOPED);
+
         $this->services
-            ->definition('app')
-            ->setLifetime(ServiceLifetime::SINGLETON)
+            ->definition('controller')
+            ->setLifetime(ServiceLifetime::TRANSIENT)
             ->setFactory(
-                function (IocContainer $ioc) use ($task) : object {
-                    $task->resume();
+                function (IocContainer $ioc) : object {
+                    Fiber::suspend();
+                    $ioc->getService('user');
                     return new FakeService();
                 },
             );
 
-        $app = new Fiber(fn () => $this->container->getService('app'));
-        $app->start();
+        $task = new Fiber(fn () => $this->container->getService('controller'));
+        $task->start();
+        $this->assertResumedTaskPasses($task);
+    }
 
+    public function testTaskResumedDuringASingletonBuildIsNotFlagged() : void
+    {
+        $this->define('user', ServiceLifetime::SCOPED);
+
+        $task = new Fiber(
+            function () : object {
+                Fiber::suspend();
+                return $this->container->getService('user');
+            },
+        );
+
+        $task->start();
+        $this->assertResumedTaskPasses($task);
+    }
+
+    public function testScopedNameBuiltInTwoFibersIsNotFlagged() : void
+    {
+        $this->define('user', ServiceLifetime::SCOPED);
+        $waiting = true;
+
+        // the first build waits; the second fetches the SINGLETON
+        $this->services
+            ->definition('controller')
+            ->setLifetime(ServiceLifetime::SCOPED)
+            ->setFactory(
+                function (IocContainer $ioc) use (&$waiting) : object {
+                    if ($waiting) {
+                        $waiting = false;
+                        Fiber::suspend();
+                        $ioc->getService('user');
+                    } else {
+                        $ioc->getService('app');
+                    }
+
+                    return new FakeService();
+                },
+            );
+
+        $task = new Fiber(fn () => $this->container->getService('controller'));
+        $task->start();
+        $this->defineResuming('app', $task);
+        $other = new Fiber(fn () => $this->container->getService('controller'));
+        $other->start();
         $this->assertTrue($task->isTerminated());
-        $this->assertInstanceOf(FakeService::class, $task->getReturn());
-        $this->assertTrue($app->isTerminated());
+        $this->assertTrue($other->isTerminated());
+    }
+
+    public function testSingletonBuiltInAFiberIsChecked() : void
+    {
+        $this->define('app', ServiceLifetime::SINGLETON, 'user');
+        $this->define('user', ServiceLifetime::SCOPED);
+        $fiber = new Fiber(fn () => $this->container->getService('app'));
+
+        try {
+            $fiber->start();
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                'Captive service dependency: app (SINGLETON) -> user (SCOPED)',
+                $e->getMessage(),
+            );
+        }
     }
 
     public function testSuspendedSingletonBuildIsNotOnTheCallStack() : void

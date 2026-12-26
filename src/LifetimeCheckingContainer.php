@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 namespace ServiceInterop\Impl;
 
+use Fiber;
 use ServiceInterop\Interface\ServiceLifetime;
 
 /**
@@ -16,26 +17,33 @@ class LifetimeCheckingContainer extends Container
      */
     protected function serviceFor(string $serviceName) : object
     {
-        $this->checkLifetime($serviceName);
-        return parent::serviceFor($serviceName);
+        $chain = $this->captiveChain($serviceName);
+        $service = parent::serviceFor($serviceName);
+
+        // thrown after the build, so a name it cannot build fails on its own
+        if ($chain !== null) {
+            throw ContainerException::captiveDependency($chain);
+        }
+
+        return $service;
     }
 
     /**
-     * Throws if a SINGLETON being built would retain this SCOPED service.
+     * Returns the path from the SINGLETON being built that would retain this
+     * SCOPED service, or null if none would.
      *
      * @param non-empty-string $serviceName
+     * @return ?string[]
      */
-    protected function checkLifetime(string $serviceName) : void
+    protected function captiveChain(string $serviceName) : ?array
     {
-        // a name it cannot build fails on its own when the build starts
-        if (
-            ! $this->hasService($serviceName)
-            || $this->lifetimeOf($serviceName) !== ServiceLifetime::SCOPED
-        ) {
-            return;
+        if ($this->lifetimeOf($serviceName) !== ServiceLifetime::SCOPED) {
+            return null;
         }
 
-        $path = $this->resolvingPath();
+        // a build in another fiber may not retain what this fiber fetches
+        $key = spl_object_id(Fiber::getCurrent() ?? $this);
+        $path = array_values($this->resolving[$key] ?? []);
 
         // the innermost SINGLETON is the one that would retain it
         for ($i = count($path) - 1; $i >= 0; $i --) {
@@ -43,7 +51,7 @@ class LifetimeCheckingContainer extends Container
 
             // a SCOPED build nearer than any SINGLETON can retain it
             if ($lifetime === ServiceLifetime::SCOPED) {
-                return;
+                return null;
             }
 
             if ($lifetime === ServiceLifetime::SINGLETON) {
@@ -64,9 +72,11 @@ class LifetimeCheckingContainer extends Container
                     . ($default ? ' by default' : '')
                     . ')';
 
-                throw ContainerException::captiveDependency($chain);
+                return $chain;
             }
         }
+
+        return null;
     }
 
     /**
