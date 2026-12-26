@@ -44,6 +44,13 @@ class Container implements IocContainer
         $this->resolving = [];
     }
 
+    public function __wakeup() : void
+    {
+        // a copy starts without the builds its original had in progress
+        $this->fibers = [];
+        $this->resolving = [];
+    }
+
     /**
      * @inheritdoc
      */

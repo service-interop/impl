@@ -13,6 +13,7 @@ use ServiceInterop\Impl\Fake\FakeCloningService;
 use ServiceInterop\Impl\Fake\FakeDecorator;
 use ServiceInterop\Impl\Fake\FakeHeldFailureService;
 use ServiceInterop\Impl\Fake\FakeMissingDependency;
+use ServiceInterop\Impl\Fake\FakeSerializingService;
 use ServiceInterop\Impl\Fake\FakeService;
 use ServiceInterop\Impl\Fake\FakeSubService;
 use ServiceInterop\Interface\ServiceDefinition;
@@ -725,6 +726,26 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertSame(
             [],
             (new ReflectionProperty($kept[0], 'resolving'))->getValue($kept[0]),
+        );
+    }
+
+    public function testUnserializedCopyStartsWithNoRecord() : void
+    {
+        $this->services
+            ->definition(FakeSerializingService::class)
+            ->setLifetime(ServiceLifetime::TRANSIENT);
+
+        FakeSerializingService::$container = $this->container;
+        FakeSerializingService::$serialized = null;
+        $this->container->getService(FakeSerializingService::class);
+
+        // serialized during its build, outside any fiber
+        $copy = unserialize((string) FakeSerializingService::$serialized);
+        $this->assertInstanceOf(Container::class, $copy);
+
+        $this->assertSame(
+            [],
+            (new ReflectionProperty($copy, 'resolving'))->getValue($copy),
         );
     }
 
