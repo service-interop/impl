@@ -195,6 +195,74 @@ class RegistryTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->registry->hasDefinition('foo'));
     }
 
+    public function testSetInstanceKeepsTheDefinition() : void
+    {
+        $definition = new Definition('foo');
+        $this->registry->setDefinition($definition);
+
+        $this->registry
+            ->setInstance('foo', new FakeService(), ServiceLifetime::SINGLETON);
+
+        $this->assertSame($definition, $this->registry->getDefinition('foo'));
+        $this->assertSame(ServiceLifetime::SCOPED, $definition->getLifetime());
+    }
+
+    public function testUnsetInstanceKeepsTheDefinition() : void
+    {
+        $definition = new Definition('foo');
+        $this->registry->setDefinition($definition);
+
+        $this->registry
+            ->setInstance('foo', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->registry->unsetInstance('foo');
+        $this->assertSame($definition, $this->registry->getDefinition('foo'));
+    }
+
+    public function testUnsetInstancesKeepsTheDefinitions() : void
+    {
+        $definition = new Definition('foo');
+        $this->registry->setDefinition($definition);
+
+        $this->registry
+            ->setInstance('foo', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
+        $this->assertSame($definition, $this->registry->getDefinition('foo'));
+    }
+
+    public function testGetDefinitionKeepsTheInstance() : void
+    {
+        $service = new FakeService();
+        $this->registry->setInstance('foo', $service, ServiceLifetime::SCOPED);
+
+        $this->registry->getDefinition('foo');
+        $this->assertSame($service, $this->registry->getInstance('foo'));
+    }
+
+    public function testSetDefinitionKeepsTheInstance() : void
+    {
+        $service = new FakeService();
+        $this->registry->setInstance('foo', $service, ServiceLifetime::SINGLETON);
+
+        $this->registry->setDefinition(new Definition('foo'));
+        $this->assertSame($service, $this->registry->getInstance('foo'));
+
+        // the instance keeps its SINGLETON lifetime
+        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
+        $this->assertSame($service, $this->registry->getInstance('foo'));
+    }
+
+    public function testUnsetDefinitionKeepsTheInstance() : void
+    {
+        $service = new FakeService();
+        $this->registry->setInstance('foo', $service, ServiceLifetime::SCOPED);
+        $this->registry->setDefinition(new Definition('foo'));
+
+        $this->registry->unsetDefinition('foo');
+        $this->assertSame($service, $this->registry->getInstance('foo'));
+    }
+
     public function testAlias() : void
     {
         $this->assertFalse($this->registry->hasAlias('foo'));
