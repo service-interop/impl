@@ -529,6 +529,39 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         )->setLifetime(ServiceLifetime::TRANSIENT);
     }
 
+    public function testGetServiceNamesCircularPathInCallStackOrderAcrossFibers() : void
+    {
+        $this->registry->definition('foo')->setFactory(
+            function (IocContainer $ioc) : object {
+                Fiber::suspend();
+                return $ioc->getService('bar');
+            },
+        );
+
+        $other = new Fiber(fn () => $this->container->getService('foo'));
+
+        // this build resumes the fiber suspended in 'foo', which then asks for 'bar'
+        $this->registry->definition('bar')->setFactory(
+            function (IocContainer $ioc) use ($other) : object {
+                $other->resume();
+                return new FakeService();
+            },
+        );
+
+        $other->start();
+        $fiber = new Fiber(fn () => $this->container->getService('bar'));
+
+        try {
+            $fiber->start();
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                'Circular service dependency: bar -> foo -> bar',
+                $e->getMessage(),
+            );
+        }
+    }
+
     public function testGetServiceDetectsCircularDependencyInFiber() : void
     {
         $this->registry

@@ -133,10 +133,17 @@ class Container implements IocContainer
      */
     protected function startResolving(string $serviceName) : void
     {
+        $fiber = Fiber::getCurrent();
+        $key = spl_object_id($fiber ?? $this);
+        $records = $this->resolving;
+        unset($records[$key]);
+
+        // this fiber holds the innermost build, so its record comes last
+        $records[$key] = $this->resolving[$key] ?? [];
         $building = [];
 
-        foreach ($this->resolving as $key => $resolving) {
-            if ($this->onCallStack($key)) {
+        foreach ($records as $other => $resolving) {
+            if ($this->onCallStack($other)) {
                 $building += $resolving;
             }
         }
@@ -147,8 +154,6 @@ class Container implements IocContainer
             );
         }
 
-        $fiber = Fiber::getCurrent();
-        $key = spl_object_id($fiber ?? $this);
         $this->resolving[$key][$serviceName] = true;
 
         if ($fiber !== null) {
