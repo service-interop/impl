@@ -74,9 +74,9 @@ for a container for each request:
 
 ```php
 use ServiceInterop\Impl\ContainerFactory;
-use ServiceInterop\Impl\Registry;
+use ServiceInterop\Impl\Services;
 
-$containerFactory = new ContainerFactory(new Registry(), new AppProvider());
+$containerFactory = new ContainerFactory(new Services(), new AppProvider());
 
 $ioc = $containerFactory->newContainer();
 $users = $ioc->getService('users');
@@ -99,7 +99,7 @@ at a time.
 A definition without a factory builds its class, or the service name as a
 class, by calling its constructor with no arguments, which fails for a
 constructor that requires arguments. To autowire constructor arguments, extend
-`Definition` and override `newInstanceOf()`, and extend `Registry` to return
+`Definition` and override `newInstanceOf()`, and extend `Services` to return
 that class from `newDefinition()`, built for `$this->getAlias($serviceName)` so
 that the registry still follows aliases.
 
@@ -146,8 +146,8 @@ cycle through a clone is not detected.
 | ------------------------- | -------------------- |
 | _ServiceDefinition_       | `Definition`         |
 | _ServiceLifetime_         | `Lifetime`           |
-| _ServiceRegistry_         | `Registry`           |
-| _ServiceRegistryFactory_  | `RegistryFactory`    |
+| _ServiceRegistry_         | `Services`           |
+| _ServiceRegistryFactory_  | `ServicesFactory`    |
 | _ServiceThrowable_        | `ServiceException`   |
 | _IocContainer_            | `Container`          |
 | _IocContainerFactory_     | `ContainerFactory`   |

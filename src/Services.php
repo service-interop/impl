@@ -12,7 +12,7 @@ use ServiceInterop\Interface\ServiceTypeAliases;
  * @phpstan-import-type service_lifetime_string from ServiceTypeAliases
  * @phpstan-import-type service_name_string from ServiceTypeAliases
  */
-class Registry implements ServiceRegistry
+class Services implements ServiceRegistry
 {
     /**
      * @var array<array-key, service_name_string>

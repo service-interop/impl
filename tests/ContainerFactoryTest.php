@@ -27,7 +27,7 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
             },
         );
 
-        $factory = new ContainerFactory(new Registry(), $first, $second);
+        $factory = new ContainerFactory(new Services(), $first, $second);
         $factory->newContainer();
         $factory->newContainer();
 
@@ -36,7 +36,7 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
 
     public function testNewContainerReturnsNewInstance() : void
     {
-        $factory = new ContainerFactory(new Registry());
+        $factory = new ContainerFactory(new Services());
         $first = $factory->newContainer();
         $second = $factory->newContainer();
 
@@ -55,7 +55,7 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
             },
         );
 
-        $factory = new ContainerFactory(new Registry(), $provider);
+        $factory = new ContainerFactory(new Services(), $provider);
 
         $this->assertInstanceOf(
             FakeService::class,
@@ -80,7 +80,7 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
             },
         );
 
-        $factory = new ContainerFactory(new Registry(), $provider);
+        $factory = new ContainerFactory(new Services(), $provider);
 
         $ioc = $factory->newContainer();
         $scoped = $ioc->getService('scoped');
@@ -110,10 +110,10 @@ class ContainerFactoryTest extends \PHPUnit\Framework\TestCase
             },
         );
 
-        $registry = new Registry();
-        $factory = new ContainerFactory($registry, $provider);
+        $services = new Services();
+        $factory = new ContainerFactory($services, $provider);
         $ioc = $factory->newContainer();
-        $this->assertFalse($registry->hasInstance('scoped'));
+        $this->assertFalse($services->hasInstance('scoped'));
         $this->assertFalse($ioc->hasService('scoped'));
         $this->assertTrue($ioc->hasService('singleton'));
     }

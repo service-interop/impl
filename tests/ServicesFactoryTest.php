@@ -6,17 +6,17 @@ namespace ServiceInterop\Impl;
 use ServiceInterop\Impl\Fake\FakeService;
 use ServiceInterop\Interface\ServiceLifetime;
 
-class RegistryFactoryTest extends \PHPUnit\Framework\TestCase
+class ServicesFactoryTest extends \PHPUnit\Framework\TestCase
 {
     public function testNewServiceRegistryReturnsNewEmptyInstance() : void
     {
-        $factory = new RegistryFactory();
+        $factory = new ServicesFactory();
         $first = $factory->newServiceRegistry();
         $first->setInstance('foo', new FakeService(), ServiceLifetime::SINGLETON);
 
         $second = $factory->newServiceRegistry();
 
-        $this->assertInstanceOf(Registry::class, $second);
+        $this->assertInstanceOf(Services::class, $second);
         $this->assertNotSame($first, $second);
         $this->assertFalse($second->hasInstance('foo'));
     }

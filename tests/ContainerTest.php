@@ -22,20 +22,20 @@ use Throwable;
 
 class ContainerTest extends \PHPUnit\Framework\TestCase
 {
-    protected Registry $registry;
+    protected Services $services;
 
     protected Container $container;
 
     protected function setUp() : void
     {
-        $this->registry = new Registry();
-        $this->container = new Container($this->registry);
+        $this->services = new Services();
+        $this->container = new Container($this->services);
     }
 
     public function testGetServiceReturnsSetInstance() : void
     {
         $service = new FakeService();
-        $this->registry->setInstance('foo', $service, ServiceLifetime::SINGLETON);
+        $this->services->setInstance('foo', $service, ServiceLifetime::SINGLETON);
         $this->assertSame($service, $this->container->getService('foo'));
     }
 
@@ -43,11 +43,11 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $service = new FakeService();
 
-        $this->registry
+        $this->services
             ->setInstance(FakeService::class, $service, ServiceLifetime::SCOPED);
 
-        $this->registry->setAlias('bar', FakeService::class);
-        $this->registry->setAlias('foo', 'bar');
+        $this->services->setAlias('bar', FakeService::class);
+        $this->services->setAlias('foo', 'bar');
         $this->assertSame($service, $this->container->getService('foo'));
     }
 
@@ -55,7 +55,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $received = null;
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use (&$received) : FakeService {
                 $received = $ioc;
                 return new FakeService();
@@ -68,44 +68,44 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceSharesScopedByDefault() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService());
 
         $first = $this->container->getService('foo');
         $this->assertSame($first, $this->container->getService('foo'));
 
-        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
+        $this->services->unsetInstances(ServiceLifetime::SCOPED);
         $this->assertNotSame($first, $this->container->getService('foo'));
     }
 
     public function testGetServiceSharesSingleton() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService())
             ->setLifetime(ServiceLifetime::SINGLETON);
 
         $first = $this->container->getService('foo');
-        $this->registry->unsetInstances(ServiceLifetime::SCOPED);
+        $this->services->unsetInstances(ServiceLifetime::SCOPED);
         $this->assertSame($first, $this->container->getService('foo'));
     }
 
     public function testGetServiceDoesNotShareTransient() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService())
             ->setLifetime(ServiceLifetime::TRANSIENT);
 
         $first = $this->container->getService('foo');
         $this->assertNotSame($first, $this->container->getService('foo'));
-        $this->assertFalse($this->registry->hasInstance('foo'));
+        $this->assertFalse($this->services->hasInstance('foo'));
     }
 
     public function testGetServiceSharesUnderTheFinalServiceName() : void
     {
-        $this->registry->setAlias('foo', FakeService::class);
+        $this->services->setAlias('foo', FakeService::class);
         $service = $this->container->getService('foo');
 
         $this->assertSame(
@@ -113,9 +113,9 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             $this->container->getService(FakeService::class),
         );
 
-        $this->registry->unsetAlias('foo');
-        $this->assertTrue($this->registry->hasInstance(FakeService::class));
-        $this->assertFalse($this->registry->hasInstance('foo'));
+        $this->services->unsetAlias('foo');
+        $this->assertTrue($this->services->hasInstance(FakeService::class));
+        $this->assertFalse($this->services->hasInstance('foo'));
     }
 
     public function testGetServiceBuildsAnUndefinedClass() : void
@@ -139,14 +139,14 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         }
 
         // the failed lookup leaves no definition behind
-        $this->assertFalse($this->registry->hasDefinition('db.replica'));
+        $this->assertFalse($this->services->hasDefinition('db.replica'));
     }
 
     public function testGetServiceWrapsFactoryFailure() : void
     {
         $failure = new RuntimeException('factory failed');
 
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(fn (IocContainer $ioc) : object => throw $failure);
 
@@ -161,11 +161,11 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     public function testGetServiceWrapsLifetimeConflict() : void
     {
         // the factory sets an instance under another lifetime than the definition's
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) : FakeService {
                 $service = new FakeService();
 
-                $this->registry
+                $this->services
                     ->setInstance('foo', $service, ServiceLifetime::SINGLETON);
 
                 return $service;
@@ -180,9 +180,9 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $placeholder = new FakeService();
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use ($placeholder) : FakeService {
-                $this->registry
+                $this->services
                     ->setInstance('foo', $placeholder, ServiceLifetime::SINGLETON);
 
                 return new FakeService();
@@ -197,7 +197,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         }
 
         // the instance stays set, and later calls return it
-        $this->assertSame($placeholder, $this->registry->getInstance('foo'));
+        $this->assertSame($placeholder, $this->services->getInstance('foo'));
         $this->assertSame($placeholder, $this->container->getService('foo'));
     }
 
@@ -205,9 +205,9 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $placeholder = new FakeService();
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use ($placeholder) : FakeService {
-                $this->registry
+                $this->services
                     ->setInstance('foo', $placeholder, ServiceLifetime::SCOPED);
 
                 return new FakeService();
@@ -219,7 +219,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServicePassesIocThrowableThrough() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(
                 fn (IocContainer $ioc) : object => $ioc->getService('db.replica'),
@@ -253,9 +253,9 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     public function testGetServiceDetectsCircularDependencyThroughAnAliasAtTheFirstRepeat() : void
     {
         $calls = 0;
-        $this->registry->setAlias('foo', 'bar');
+        $this->services->setAlias('foo', 'bar');
 
-        $this->registry->definition('bar')->setFactory(
+        $this->services->definition('bar')->setFactory(
             function (IocContainer $ioc) use (&$calls) : object {
                 $calls ++;
                 return $ioc->getService('bar');
@@ -274,15 +274,15 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     public function testGetServiceThrowsWhenItsNameBecomesAnAliasDuringTheBuild() : void
     {
         $held = new FakeService();
-        $registry = $this->registry;
-        $registry->setInstance('baz', $held, ServiceLifetime::SINGLETON);
-        $registry->setAlias('foo', 'bar');
+        $services = $this->services;
+        $services->setInstance('baz', $held, ServiceLifetime::SINGLETON);
+        $services->setAlias('foo', 'bar');
 
-        $registry->definition('bar')
+        $services->definition('bar')
             ->setLifetime(ServiceLifetime::SINGLETON)
             ->setFactory(
-                function (IocContainer $ioc) use ($registry) : object {
-                    $registry->setAlias('bar', 'baz');
+                function (IocContainer $ioc) use ($services) : object {
+                    $services->setAlias('bar', 'baz');
                     return new FakeService();
                 },
             );
@@ -296,15 +296,15 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
                 $e->getMessage(),
             );
 
-            $this->assertSame($held, $registry->getInstance('baz'));
+            $this->assertSame($held, $services->getInstance('baz'));
         }
     }
 
     public function testGetServiceReturnsATransientWhoseNameBecomesAnAliasDuringTheBuild() : void
     {
-        $registry = $this->registry;
+        $services = $this->services;
 
-        $registry->setInstance(
+        $services->setInstance(
             'baz',
             new FakeService(),
             ServiceLifetime::SINGLETON,
@@ -312,11 +312,11 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
         $built = new FakeService();
 
-        $registry->definition('bar')
+        $services->definition('bar')
             ->setLifetime(ServiceLifetime::TRANSIENT)
             ->setFactory(
-                function (IocContainer $ioc) use ($registry, $built) : object {
-                    $registry->setAlias('bar', 'baz');
+                function (IocContainer $ioc) use ($services, $built) : object {
+                    $services->setAlias('bar', 'baz');
                     return $built;
                 },
             );
@@ -326,13 +326,13 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceDetectsCircularDependency() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(
                 fn (IocContainer $ioc) : object => $ioc->getService('bar'),
             );
 
-        $this->registry
+        $this->services
             ->definition('bar')
             ->setFactory(
                 fn (IocContainer $ioc) : object => $ioc->getService('foo'),
@@ -349,7 +349,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         }
 
         // the failure leaves no service marked as resolving
-        $this->registry
+        $this->services
             ->definition('bar')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService());
 
@@ -361,7 +361,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceBuildsOneTransientServiceInTwoFibers() : void
     {
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) : FakeService {
                 Fiber::suspend();
                 return new FakeService();
@@ -387,13 +387,13 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $placeholder = new FakeService();
         $during = null;
 
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(
                 function (
                     IocContainer $ioc,
                 ) use ($placeholder, &$during) : FakeService {
-                    $this->registry
+                    $this->services
                         ->setInstance('foo', $placeholder, ServiceLifetime::SCOPED);
 
                     $during = $ioc->getService('foo');
@@ -403,12 +403,12 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
         $this->assertSame($placeholder, $this->container->getService('foo'));
         $this->assertSame($placeholder, $during);
-        $this->assertSame($placeholder, $this->registry->getInstance('foo'));
+        $this->assertSame($placeholder, $this->services->getInstance('foo'));
     }
 
     public function testGetServiceKeepsOneSharedInstanceAcrossFibers() : void
     {
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) : FakeService {
                 Fiber::suspend();
                 return new FakeService();
@@ -431,7 +431,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $task = new Fiber(fn () => $this->container->getService('foo'));
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use ($task) : FakeService {
                 if (Fiber::getCurrent() !== null) {
                     Fiber::suspend();
@@ -459,7 +459,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceBuildsOneServiceTwiceInOneFiber() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService())
             ->setLifetime(ServiceLifetime::TRANSIENT);
@@ -516,7 +516,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $depth = 0;
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use (&$depth) : object {
                 if (++ $depth > 3) {
                     return new FakeService();
@@ -531,7 +531,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceNamesCircularPathInCallStackOrderAcrossFibers() : void
     {
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) : object {
                 Fiber::suspend();
                 return $ioc->getService('bar');
@@ -541,7 +541,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $other = new Fiber(fn () => $this->container->getService('foo'));
 
         // this build resumes the fiber suspended in 'foo', which then asks for 'bar'
-        $this->registry->definition('bar')->setFactory(
+        $this->services->definition('bar')->setFactory(
             function (IocContainer $ioc) use ($other) : object {
                 $other->resume();
                 return new FakeService();
@@ -564,13 +564,13 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceDetectsCircularDependencyInFiber() : void
     {
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(
                 fn (IocContainer $ioc) : object => $ioc->getService('bar'),
             );
 
-        $this->registry->definition('bar')->setFactory(
+        $this->services->definition('bar')->setFactory(
             function (IocContainer $ioc) : object {
                 Fiber::suspend();
                 return $ioc->getService('foo');
@@ -593,7 +593,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceInAFiberLeavesNoRecordBehind() : void
     {
-        $container = new class ($this->registry) extends Container {
+        $container = new class ($this->services) extends Container {
             /**
              * @return array<array-key, mixed>
              */
@@ -611,7 +611,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService());
 
@@ -624,11 +624,11 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceFromACloneInsideAFiber() : void
     {
-        $this->registry->definition('warm')->setClass(FakeService::class);
+        $this->services->definition('warm')->setClass(FakeService::class);
         $this->container->getService('warm');
         $clone = clone $this->container;
 
-        $this->registry
+        $this->services
             ->definition('foo')
             ->setFactory(
                 fn (IocContainer $ioc) : object
@@ -648,7 +648,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $kept = [];
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use (&$kept) : FakeService {
                 $kept[] = clone $ioc;
                 return new FakeService();
@@ -670,7 +670,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $kept = [];
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use (&$kept) : FakeService {
                 $kept[] = clone $ioc;
                 return new FakeService();
@@ -687,7 +687,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testCloneTakenDuringABuildInsideAFiberSerializes() : void
     {
-        $this->registry
+        $this->services
             ->definition(FakeCloningService::class)
             ->setLifetime(ServiceLifetime::TRANSIENT);
 
@@ -714,11 +714,11 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testGetServiceNumericName() : void
     {
-        $this->registry
+        $this->services
             ->definition('123')
             ->setFactory(fn (IocContainer $ioc) : FakeService => new FakeService());
 
-        $this->registry->setAlias('456', '123');
+        $this->services->setAlias('456', '123');
 
         $service = $this->container->getService('456');
         $this->assertSame($service, $this->container->getService('123'));
@@ -727,10 +727,10 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testHasServiceForInstance() : void
     {
-        $this->registry
+        $this->services
             ->setInstance('foo', new FakeService(), ServiceLifetime::SCOPED);
 
-        $this->registry->setAlias('bar', 'foo');
+        $this->services->setAlias('bar', 'foo');
         $this->assertTrue($this->container->hasService('foo'));
         $this->assertTrue($this->container->hasService('bar'));
     }
@@ -739,7 +739,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $calls = 0;
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use (&$calls) : FakeService {
                 $calls ++;
                 return new FakeService();
@@ -748,14 +748,14 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
         $this->assertTrue($this->container->hasService('foo'));
         $this->assertSame(0, $calls);
-        $this->assertFalse($this->registry->hasInstance('foo'));
+        $this->assertFalse($this->services->hasInstance('foo'));
     }
 
     public function testHasServiceForClasses() : void
     {
         // instantiable classes, defined or not
         $this->assertTrue($this->container->hasService(FakeService::class));
-        $this->registry->definition('foo')->setClass(FakeSubService::class);
+        $this->services->definition('foo')->setClass(FakeSubService::class);
         $this->assertTrue($this->container->hasService('foo'));
 
         // a constructor with required arguments might be autowired by a subclass
@@ -768,14 +768,14 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
         $this->assertFalse($this->container->hasService(ServiceThrowable::class));
         $this->assertFalse($this->container->hasService(ServiceLifetime::class));
-        $this->registry->definition('bar');
+        $this->services->definition('bar');
         $this->assertFalse($this->container->hasService('bar'));
     }
 
     public function testHasServiceForALabelWithAClass() : void
     {
-        $this->registry->definition('bar.label')->setClass(FakeService::class);
-        $this->registry->setAlias('log', 'bar.label');
+        $this->services->definition('bar.label')->setClass(FakeService::class);
+        $this->services->setAlias('log', 'bar.label');
         $this->assertTrue($this->container->hasService('bar.label'));
         $this->assertTrue($this->container->hasService('log'));
 
@@ -784,7 +784,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             $this->container->getService('bar.label'),
         );
 
-        $this->registry
+        $this->services
             ->definition('baz.label')
             ->setClass(FakeAbstractService::class);
 
@@ -800,7 +800,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $this->registry->setDefinition($definition);
+        $this->services->setDefinition($definition);
         $this->assertTrue($this->container->hasService(FakeService::class));
 
         $this->assertInstanceOf(
@@ -824,7 +824,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         };
 
         $definition->setClass(FakeService::class);
-        $this->registry->setDefinition($definition);
+        $this->services->setDefinition($definition);
         $this->assertFalse($this->container->hasService('svc'));
         $this->expectException(IocThrowable::class);
         $this->container->getService('svc');
@@ -843,7 +843,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             fn (IocContainer $ioc) : FakeService => new FakeService(),
         );
 
-        $this->registry->setDefinition($definition);
+        $this->services->setDefinition($definition);
         $this->assertFalse($this->container->hasService('label'));
         $this->expectException(IocThrowable::class);
         $this->container->getService('label');
@@ -852,15 +852,15 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     public function testHasServiceUnknownLeavesNoDefinition() : void
     {
         $this->assertFalse($this->container->hasService('db.replica'));
-        $this->assertFalse($this->registry->hasDefinition('db.replica'));
+        $this->assertFalse($this->services->hasDefinition('db.replica'));
 
-        $this->registry->setAlias('foo', 'db.replica');
+        $this->services->setAlias('foo', 'db.replica');
         $this->assertFalse($this->container->hasService('foo'));
     }
 
     public function testHasServiceUsesTheDefinitionNewDefinitionReturns() : void
     {
-        $registry = new class extends Registry {
+        $services = new class extends Services {
             public function newDefinition(string $serviceName) : ServiceDefinition
             {
                 $definition = new Definition($serviceName);
@@ -871,7 +871,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $container = new Container($registry);
+        $container = new Container($services);
         $this->assertTrue($container->hasService('plain.one'));
 
         $this->assertInstanceOf(
@@ -885,14 +885,14 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     public function testHasServiceUsesTheNameOfTheDefinitionItBuilds() : void
     {
         // a registry whose newDefinition() names the definition for another service
-        $registry = new class extends Registry {
+        $services = new class extends Services {
             public function newDefinition(string $serviceName) : ServiceDefinition
             {
                 return new Definition(FakeService::class);
             }
         };
 
-        $container = new Container($registry);
+        $container = new Container($services);
         $this->assertTrue($container->hasService('misnamed'));
 
         $this->assertInstanceOf(
@@ -903,7 +903,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testHasServiceFollowsAnAliasWhenNewDefinitionDoesNot() : void
     {
-        $registry = new class extends Registry {
+        $services = new class extends Services {
             public function newDefinition(string $serviceName) : ServiceDefinition
             {
                 $definition = new Definition($serviceName);
@@ -914,15 +914,15 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $registry->setAlias('x', 'plain.one');
-        $container = new Container($registry);
+        $services->setAlias('x', 'plain.one');
+        $container = new Container($services);
         $this->assertTrue($container->hasService('x'));
         $this->assertInstanceOf(FakeService::class, $container->getService('x'));
     }
 
     public function testHasServiceUsesAFactoryNewDefinitionReturns() : void
     {
-        $registry = new class extends Registry {
+        $services = new class extends Services {
             public function newDefinition(string $serviceName) : ServiceDefinition
             {
                 return (new Definition($serviceName))
@@ -932,9 +932,9 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $container = new Container($registry);
+        $container = new Container($services);
         $this->assertTrue($container->hasService('db.replica'));
-        $this->assertFalse($registry->hasDefinition('db.replica'));
+        $this->assertFalse($services->hasDefinition('db.replica'));
 
         $this->assertInstanceOf(
             FakeService::class,
@@ -944,14 +944,14 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
 
     public function testHasServiceIsFalseWhenNewDefinitionRefusesTheName() : void
     {
-        $registry = new class extends Registry {
+        $services = new class extends Services {
             public function newDefinition(string $serviceName) : ServiceDefinition
             {
                 throw new ServiceException("unknown service '{$serviceName}'");
             }
         };
 
-        $container = new Container($registry);
+        $container = new Container($services);
         $this->assertFalse($container->hasService(FakeService::class));
         $this->expectException(IocThrowable::class);
         $container->getService(FakeService::class);
@@ -961,7 +961,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $failure = new RuntimeException('registry failed');
 
-        $registry = new class ($failure) extends Registry {
+        $services = new class ($failure) extends Services {
             public function __construct(protected RuntimeException $failure)
             {
             }
@@ -972,7 +972,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             }
         };
 
-        $container = new Container($registry);
+        $container = new Container($services);
 
         try {
             $container->hasService(FakeService::class);
@@ -986,7 +986,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
     {
         $error = new \Error('factory failed');
 
-        $this->registry->definition('foo')->setFactory(
+        $this->services->definition('foo')->setFactory(
             function (IocContainer $ioc) use ($error) : FakeService {
                 throw $error;
             },

@@ -78,7 +78,7 @@ class ReadmeTest extends \PHPUnit\Framework\TestCase
 
         foreach ($matches[1] as $name) {
             $this->assertTrue(
-                method_exists(Registry::class, $name)
+                method_exists(Services::class, $name)
                     || method_exists(Definition::class, $name),
                 "README prose calls \$this->{$name}(), which does not exist",
             );

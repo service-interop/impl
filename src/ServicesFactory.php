@@ -6,13 +6,13 @@ namespace ServiceInterop\Impl;
 use ServiceInterop\Interface\ServiceRegistry;
 use ServiceInterop\Interface\ServiceRegistryFactory;
 
-class RegistryFactory implements ServiceRegistryFactory
+class ServicesFactory implements ServiceRegistryFactory
 {
     /**
      * @inheritdoc
      */
     public function newServiceRegistry() : ServiceRegistry
     {
-        return new Registry();
+        return new Services();
     }
 }
