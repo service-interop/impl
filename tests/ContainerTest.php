@@ -176,6 +176,47 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
         $this->container->getService('foo');
     }
 
+    public function testGetServiceKeepsInstanceSetUnderAnotherLifetime() : void
+    {
+        $placeholder = new FakeService();
+
+        $this->registry->getDefinition('foo')->setFactory(
+            function (IocContainer $ioc) use ($placeholder) : FakeService {
+                $this->registry
+                    ->setInstance('foo', $placeholder, ServiceLifetime::SINGLETON);
+
+                return new FakeService();
+            },
+        );
+
+        try {
+            $this->container->getService('foo');
+            $this->fail('Expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertInstanceOf(ServiceThrowable::class, $e->getPrevious());
+        }
+
+        // the instance stays set, and later calls return it
+        $this->assertSame($placeholder, $this->registry->getInstance('foo'));
+        $this->assertSame($placeholder, $this->container->getService('foo'));
+    }
+
+    public function testGetServiceReturnsInstanceSetUnderTheDefinitionLifetime() : void
+    {
+        $placeholder = new FakeService();
+
+        $this->registry->getDefinition('foo')->setFactory(
+            function (IocContainer $ioc) use ($placeholder) : FakeService {
+                $this->registry
+                    ->setInstance('foo', $placeholder, ServiceLifetime::SCOPED);
+
+                return new FakeService();
+            },
+        );
+
+        $this->assertSame($placeholder, $this->container->getService('foo'));
+    }
+
     public function testGetServicePassesIocThrowableThrough() : void
     {
         $this->registry
