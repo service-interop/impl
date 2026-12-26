@@ -140,6 +140,33 @@ built, the container throws a `ContainerException`. A clone starts with no
 record, so a clone taken while building a service does not see that build, and a
 cycle through a clone is not detected.
 
+To check lifetimes, such as while developing or in tests, use a
+`LifetimeCheckingContainerFactory` in place of the `ContainerFactory`:
+
+```php
+use ServiceInterop\Impl\LifetimeCheckingContainerFactory;
+
+$checkingFactory = new LifetimeCheckingContainerFactory(
+    new Services(),
+    new AppProvider(),
+);
+```
+
+Its containers throw a `ContainerException` when a `SINGLETON` being built
+fetches a `SCOPED` service, directly or through `TRANSIENT` services built for
+it, since the `SINGLETON` would keep that service past its request. The message
+names the path from the innermost `SINGLETON`, as in `Captive service
+dependency: AuditLog (SINGLETON) -> CurrentUser (SCOPED)`. A name with neither
+an instance nor a definition is built under the default lifetime, so a
+`SINGLETON` that fetches an unconfigured class is flagged too, marked
+`(SCOPED by default)`; a definition giving that class a `SINGLETON` or
+`TRANSIENT` lifetime settles it. A `SINGLETON` can still reach a `SCOPED`
+service through an intermediary that fetches it each time it is asked, since
+that fetch happens outside any build. The check finds a set instance's lifetime
+through `Services::getLifetime()`, so with another registry it skips set
+instances. It follows the same records as cycle detection, so a fiber started by
+a `SINGLETON` built outside any fiber is not checked against that build.
+
 ## Classes
 
 | Interface                 | Implementation       |
@@ -155,6 +182,8 @@ cycle through a clone is not detected.
 
 All classes are in the `ServiceInterop\Impl` namespace. There is no
 _ServiceProvider_ class; applications write their own.
+`LifetimeCheckingContainer` and `LifetimeCheckingContainerFactory` extend
+`Container` and `ContainerFactory` with the lifetime check.
 
 See the [Service-Interop][] and [Ioc-Interop][] interface packages for the
 full specifications.

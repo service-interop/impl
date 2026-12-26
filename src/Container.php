@@ -21,7 +21,7 @@ class Container implements IocContainer
      * The services being built, in order, for each fiber (or for this object
      * outside any fiber), keyed by object ID.
      *
-     * @var array<int, array<array-key, true>>
+     * @var array<int, array<array-key, non-empty-string>>
      */
     protected array $resolving = [];
 
@@ -87,15 +87,24 @@ class Container implements IocContainer
     {
         try {
             $finalName = $this->services->getAlias($serviceName);
-
-            return $this->services->hasInstance($finalName)
-                ? $this->services->getInstance($finalName)
-                : $this->newService($finalName);
+            return $this->serviceFor($finalName);
         } catch (IocThrowable $e) {
             throw $e;
         } catch (Throwable $e) {
             throw ContainerException::cannotGetService($serviceName, $e);
         }
+    }
+
+    /**
+     * Returns the instance set for the service, else a new one.
+     *
+     * @param non-empty-string $serviceName
+     */
+    protected function serviceFor(string $serviceName) : object
+    {
+        return $this->services->hasInstance($serviceName)
+            ? $this->services->getInstance($serviceName)
+            : $this->newService($serviceName);
     }
 
     /**
@@ -157,7 +166,9 @@ class Container implements IocContainer
 
         $fiber = Fiber::getCurrent();
         $key = spl_object_id($fiber ?? $this);
-        $this->resolving[$key][$serviceName] = true;
+
+        // the name is kept as the value too, since '123' becomes an int key
+        $this->resolving[$key][$serviceName] = $serviceName;
 
         if ($fiber !== null) {
             $this->fibers[$key] = WeakReference::create($fiber);
@@ -172,7 +183,7 @@ class Container implements IocContainer
      */
 
     /**
-     * @return array-key[]
+     * @return list<non-empty-string>
      */
     protected function resolvingPath() : array
     {
@@ -197,7 +208,7 @@ class Container implements IocContainer
             $path += $this->resolving[$key];
         }
 
-        return array_keys($path);
+        return array_values($path);
     }
 
     protected function callDepth(?object $fiber, object $current) : int

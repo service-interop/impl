@@ -110,6 +110,27 @@ class Services implements ServiceRegistry
     /**
      * @inheritdoc
      */
+
+    /**
+     * Returns the lifetime of the instance set for the service, else that of
+     * its definition, else null.
+     *
+     * @param service_name_string $serviceName
+     * @return ?service_lifetime_string
+     */
+    public function getLifetime(string $serviceName) : ?string
+    {
+        $serviceName = $this->getAlias($serviceName);
+
+        if (isset($this->lifetimes[$serviceName])) {
+            return $this->lifetimes[$serviceName];
+        }
+
+        return isset($this->definitions[$serviceName])
+            ? $this->definitions[$serviceName]->getLifetime()
+            : null;
+    }
+
     public function hasDefinition(string $serviceName) : bool
     {
         return isset($this->definitions[$this->getAlias($serviceName)]);

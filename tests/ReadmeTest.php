@@ -38,12 +38,12 @@ class ReadmeTest extends \PHPUnit\Framework\TestCase
         );
 
         $code = implode("\n", $this->examples())
-            . "\nreturn [\$containerFactory, \$ioc, \$users, \$logger];";
+            . "\nreturn [\$containerFactory, \$ioc, \$users, \$logger, \$checkingFactory];";
 
         $result = eval($code);
 
         $this->assertIsArray($result);
-        [$containerFactory, $ioc, $users, $logger] = $result;
+        [$containerFactory, $ioc, $users, $logger, $checkingFactory] = $result;
 
         $this->assertInstanceOf(ContainerFactory::class, $containerFactory);
         $this->assertInstanceOf(Container::class, $ioc);
@@ -64,6 +64,16 @@ class ReadmeTest extends \PHPUnit\Framework\TestCase
             (new ReflectionProperty($users, 'pdo'))->getValue($users),
             (new ReflectionProperty($nextUsers, 'pdo'))->getValue($nextUsers),
         );
+
+        // the example's services pass the lifetime check
+        $this->assertInstanceOf(
+            LifetimeCheckingContainerFactory::class,
+            $checkingFactory,
+        );
+
+        $checking = $checkingFactory->newContainer();
+        $this->assertSame('UserRepository', $checking->getService('users')::class);
+        $this->assertSame('Logger', $checking->getService('Logger')::class);
     }
 
     public function testProseMethodsExist() : void
