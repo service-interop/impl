@@ -125,21 +125,24 @@ try {
 Each fiber keeps its own record of the services it is building, so two fibers
 can build the same service at once. A build also checks the records of fibers
 still running beneath it, so a cycle through a fiber started while building a
-service is detected. A build inside a fiber does not check the record kept
-outside any fiber, since an event loop run there to wait, as Revolt runs one,
-starts fibers that are not part of that build. A build that is waiting, in a
-suspended fiber or in such an event loop, counts toward no cycle, so a cycle
-through a task the build waits on is not detected, and each such task starts the
-build again. A cycle through a fiber started by a build outside any fiber, where
-that fiber does not wait, is detected one build later. For a shared service, an
-instance set under its name while it is being built, by another fiber or by the
-build itself, is the one kept, and the object the build returns is discarded. If
-that instance was set under a lifetime other than the definition's,
-`getService()` throws a `ContainerException` for that call, the instance stays
-set, and later calls return it. If its name becomes an alias while it is being
-built, the container throws a `ContainerException`. A clone, or an unserialized
-copy, starts with no record, so a clone taken while building a service does not
-see that build, and a cycle through a clone is not detected.
+service is detected.
+
+A build inside a fiber does not check the record kept outside any fiber, since
+an event loop run there to wait, as Revolt runs one, starts fibers that are not
+part of that build. A build that is waiting, in a suspended fiber or in such an
+event loop, counts toward no cycle, so a cycle through a task the build waits on
+is not detected, and each such task starts the build again. A cycle through a
+fiber started by a build outside any fiber, where that fiber does not wait, is
+detected one build later. A clone, or an unserialized copy, starts with no
+record, so a clone taken while building a service does not see that build, and a
+cycle through a clone is not detected.
+
+For a shared service, an instance set under its name while it is being built, by
+another fiber or by the build itself, is the one kept, and the object the build
+returns is discarded. If that instance was set under a lifetime other than the
+definition's, `getService()` throws a `ContainerException` for that call, the
+instance stays set, and later calls return it. If its name becomes an alias
+while it is being built, the container throws a `ContainerException`.
 
 To check lifetimes, such as while developing or in tests, use a
 `LifetimeCheckingContainerFactory` in place of the `ContainerFactory`:
