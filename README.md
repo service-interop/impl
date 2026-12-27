@@ -98,10 +98,11 @@ at a time.
 
 A definition without a factory builds its class, or the service name as a
 class, by calling its constructor with no arguments, which fails for a
-constructor that requires arguments. To autowire constructor arguments, extend
-`Definition` and override `newInstanceOf()`, and extend `Services` to return
-that class from `newDefinition()`, built for `$this->getAlias($serviceName)` so
-that the registry still follows aliases.
+constructor that requires arguments. `hasService()` still returns true for such
+a class, since a subclass may autowire it. To autowire constructor arguments,
+extend `Definition` and override `newInstanceOf()`, and extend `Services` to
+return that class from `newDefinition()`, built for
+`$this->getAlias($serviceName)` so that the registry still follows aliases.
 
 The registry and definitions throw a `ServiceException`. When a definition
 builds a service, an error from the factory, an extender, the constructor, or
@@ -136,9 +137,9 @@ build itself, is the one kept, and the object the build returns is discarded. If
 that instance was set under a lifetime other than the definition's,
 `getService()` throws a `ContainerException` for that call, the instance stays
 set, and later calls return it. If its name becomes an alias while it is being
-built, the container throws a `ContainerException`. A clone starts with no
-record, so a clone taken while building a service does not see that build, and a
-cycle through a clone is not detected.
+built, the container throws a `ContainerException`. A clone, or an unserialized
+copy, starts with no record, so a clone taken while building a service does not
+see that build, and a cycle through a clone is not detected.
 
 To check lifetimes, such as while developing or in tests, use a
 `LifetimeCheckingContainerFactory` in place of the `ContainerFactory`:

@@ -176,13 +176,6 @@ class Container implements IocContainer
     }
 
     /**
-     * Is the record under the key on the current call stack? The record for
-     * this object, kept outside any fiber, is only outside any fiber; a
-     * fiber's record is only while that fiber is running, not while it is
-     * suspended.
-     */
-
-    /**
      * @return list<non-empty-string>
      */
     protected function resolvingPath() : array
@@ -228,6 +221,12 @@ class Container implements IocContainer
         return $depth;
     }
 
+    /**
+     * Is the record under the key on the current call stack? The record for
+     * this object, kept outside any fiber, is only outside any fiber; a
+     * fiber's record is only while that fiber is running, not while it is
+     * suspended.
+     */
     protected function onCallStack(int $key) : bool
     {
         if ($key === spl_object_id($this)) {
