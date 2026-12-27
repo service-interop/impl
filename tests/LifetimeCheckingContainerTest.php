@@ -360,6 +360,30 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertSame($failure, $e->getPrevious());
     }
 
+    public function testCycleFromTheSingletonIsTheCaptiveErrorsPrevious() : void
+    {
+        $this->define('app', ServiceLifetime::SINGLETON, 'user');
+        $this->define('user', ServiceLifetime::SCOPED, 'app');
+        $e = $this->assertCaptive('app', 'app (SINGLETON) -> user (SCOPED)');
+
+        $this->assertSame(
+            'Circular service dependency: app -> user -> app',
+            $e->getPrevious()?->getMessage(),
+        );
+    }
+
+    public function testCycleFromTheScopedServiceIsTheCaptiveErrorsPrevious() : void
+    {
+        $this->define('app', ServiceLifetime::SINGLETON, 'user');
+        $this->define('user', ServiceLifetime::SCOPED, 'app');
+        $e = $this->assertCaptive('user', 'app (SINGLETON) -> user (SCOPED)');
+
+        $this->assertSame(
+            'Circular service dependency: user -> app -> user',
+            $e->getPrevious()?->getMessage(),
+        );
+    }
+
     public function testFailedBuildOutsideAnySingletonKeepsItsOwnError() : void
     {
         $this->services

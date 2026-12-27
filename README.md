@@ -158,18 +158,18 @@ it, since the `SINGLETON` would keep that service past its request. The message
 names the path from the innermost `SINGLETON`, as in `Captive service
 dependency: AuditLog (SINGLETON) -> CurrentUser (SCOPED)`. When the `SCOPED`
 service also fails to build, as one that needs the current request does before
-there is one, that failure is attached as the previous exception. As with a
-cycle, a factory that catches the exception hides it, and builds its service
-without that dependency. A name with neither an instance nor a definition is
-built under the default lifetime, so a `SINGLETON` that fetches an unconfigured
-class is flagged too, marked `(SCOPED by default)`; a definition giving that
-class a `SINGLETON` or `TRANSIENT` lifetime settles it. A `SINGLETON` can still
-reach a `SCOPED` service through an intermediary that fetches it each time it is
-asked, since that fetch happens outside any build. The check finds a set
-instance's lifetime through `Services::getLifetime()`, so with another registry
-it skips set instances. It checks only the builds in the fiber that fetches the
-service, so a fiber that a `SINGLETON`'s factory starts or resumes is not
-checked against that `SINGLETON`.
+there is one, that failure is attached as the previous exception, a circular
+dependency included. As with a cycle, a factory that catches the exception hides
+it, and builds its service without that dependency. A name with neither an
+instance nor a definition is built under the default lifetime, so a `SINGLETON`
+that fetches an unconfigured class is flagged too, marked `(SCOPED by default)`;
+a definition giving that class a `SINGLETON` or `TRANSIENT` lifetime settles it.
+A `SINGLETON` can still reach a `SCOPED` service through an intermediary that
+fetches it each time it is asked, since that fetch happens outside any build.
+The check finds a set instance's lifetime through `Services::getLifetime()`, so
+with another registry it skips set instances. It checks only the builds in the
+fiber that fetches the service, so a fiber that a `SINGLETON`'s factory starts
+or resumes is not checked against that `SINGLETON`.
 
 ## Classes
 
