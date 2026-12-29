@@ -324,6 +324,28 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testAbstractClassGetsItsOwnError() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'user');
+
+        $this->services
+            ->definition('user')
+            ->setLifetime(ServiceLifetime::SCOPED)
+            ->setClass(FakeAbstractService::class);
+
+        try {
+            $this->container->getService('mailer');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertStringStartsWith(
+                "Cannot get service 'user'",
+                $e->getMessage(),
+            );
+
+            $this->assertStringNotContainsString('Captive', $e->getMessage());
+        }
+    }
+
     public function testFactoryCatchingTheCaptiveErrorHidesIt() : void
     {
         $this->defineCatching('mailer', ServiceLifetime::SINGLETON, 'user');
