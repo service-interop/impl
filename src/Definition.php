@@ -286,11 +286,16 @@ class Definition implements ServiceDefinition
             $depth = count(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)) + 1;
             $trace = $e->getTrace();
 
+            // some PHP versions add a frame for a class constant default
+            if (($trace[0]['function'] ?? null) === '[constant expression]') {
+                array_shift($trace);
+            }
+
             $refused = count($trace) === $depth
                 && $trace[0]['function'] === 'newInstance'
                 && ($trace[1]['function'] ?? null) === __FUNCTION__;
 
-            if ($constructor !== null && ! $refused) {
+            if (! $refused) {
                 throw $e;
             }
 

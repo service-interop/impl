@@ -14,6 +14,9 @@ use ReflectionException;
 use RuntimeException;
 use ServiceInterop\Impl\Fake\FakeAbstractConstructorService;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
+use ServiceInterop\Impl\Fake\FakeAutoloadingDefaultConstructorService;
+use ServiceInterop\Impl\Fake\FakeAutoloadingDefaultService;
+use ServiceInterop\Impl\Fake\FakeBadClassConstantConstructorService;
 use ServiceInterop\Impl\Fake\FakeBadClassConstantService;
 use ServiceInterop\Impl\Fake\FakeBadDefaultConstructorService;
 use ServiceInterop\Impl\Fake\FakeBadDefaultService;
@@ -307,6 +310,19 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testBuildWithConstructorAndFailingClassConstantDefault() : void
+    {
+        $definition = new Definition(FakeBadClassConstantConstructorService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
+        }
+    }
+
     public function testBuildWithSubclassOfClassTheEngineRefuses() : void
     {
         if (! class_exists(\Odbc\Connection::class)) {
@@ -524,6 +540,46 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
 
         $autoload = function (string $class) use ($failure) : void {
             throw $failure;
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected the autoload exception');
+        } catch (Throwable $e) {
+            $this->assertSame($failure, $e);
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+    }
+
+    public function testBuildWithAutoloaderFailingForAPropertyDefaultPropagates() : void
+    {
+        $this->assertDefaultAutoloadFailurePropagates(
+            FakeAutoloadingDefaultService::class,
+        );
+    }
+
+    public function testBuildWithConstructorAndAutoloaderFailingForAPropertyDefaultPropagates() : void
+    {
+        $this->assertDefaultAutoloadFailurePropagates(
+            FakeAutoloadingDefaultConstructorService::class,
+        );
+    }
+
+    /**
+     * @param class-string $class
+     */
+    protected function assertDefaultAutoloadFailurePropagates(string $class) : void
+    {
+        $definition = new Definition($class);
+        $failure = new RuntimeException('autoload failed');
+
+        $autoload = function (string $name) use ($failure) : void {
+            if ($name === 'ServiceInterop\Impl\Fake\FakeNoSuchDefaultClass') {
+                throw $failure;
+            }
         };
 
         spl_autoload_register($autoload);
