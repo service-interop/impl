@@ -173,18 +173,18 @@ class Definition implements ServiceDefinition
     /**
      * @inheritdoc
      */
-    public function setLifetime(string $lifetime) : static
+    public function getLifetime() : string
     {
-        $this->lifetime = Lifetime::validOrThrow($lifetime);
-        return $this;
+        return $this->lifetime;
     }
 
     /**
      * @inheritdoc
      */
-    public function getLifetime() : string
+    public function setLifetime(string $lifetime) : static
     {
-        return $this->lifetime;
+        $this->lifetime = Lifetime::validOrThrow($lifetime);
+        return $this;
     }
 
     /**
