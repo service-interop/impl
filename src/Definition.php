@@ -197,18 +197,9 @@ class Definition implements ServiceDefinition
         foreach ($this->getExtenders() as $extender) {
             $result = $this->callExtender($extender, $ioc, $service);
 
-            if ($result === null) {
-                continue;
+            if (is_object($result)) {
+                $service = $result;
             }
-
-            if (! is_object($result)) {
-                throw ServiceException::cannotBuild(
-                    $this->serviceName,
-                    'extender returned ' . get_debug_type($result),
-                );
-            }
-
-            $service = $result;
         }
 
         return $service;

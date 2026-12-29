@@ -902,17 +902,50 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         $definition->buildInstance($this->ioc);
     }
 
-    public function testBuildExtenderReturningNonObject() : void
+    public function testBuildExtenderReturningNonObjectKeepsService() : void
+    {
+        $given = [];
+        $definition = new Definition(FakeService::class);
+
+        foreach (['not an object', true, false, 0, 1.5, []] as $value) {
+            $definition->addExtender(
+                function (
+                    IocContainer $ioc,
+                    FakeService $service,
+                ) use (&$given, $value) : mixed {
+                    $given[] = $service;
+                    return $value;
+                },
+            );
+        }
+
+        $service = $definition->buildInstance($this->ioc);
+
+        $this->assertInstanceOf(FakeService::class, $service);
+        $this->assertCount(6, $given);
+
+        foreach ($given as $object) {
+            $this->assertSame($service, $object);
+        }
+    }
+
+    public function testBuildExtenderReturningNonObjectKeepsTheObjectItWasGiven() : void
     {
         $definition = new Definition(FakeService::class);
 
         $definition->addExtender(
-            fn (IocContainer $ioc, FakeService $service) : string
-                => 'not an object',
+            fn (IocContainer $ioc, FakeService $service) : FakeDecorator
+                => new FakeDecorator($service),
         );
 
-        $this->expectException(ServiceThrowable::class);
-        $definition->buildInstance($this->ioc);
+        $definition->addExtender(
+            fn (IocContainer $ioc, FakeDecorator $decorator) : bool => false,
+        );
+
+        $this->assertInstanceOf(
+            FakeDecorator::class,
+            $definition->buildInstance($this->ioc),
+        );
     }
 
     public function testBuildWithExtenderThatTakesTheServiceByReference() : void
