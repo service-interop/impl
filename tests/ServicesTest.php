@@ -395,18 +395,31 @@ class ServicesTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->services->hasInstance('bar'));
     }
 
-    public function testGetLifetimeOfASetInstance() : void
+    public function testGetInstanceLifetime() : void
     {
         $this->services
             ->setInstance('foo', new FakeService(), ServiceLifetime::SINGLETON);
 
         $this->assertSame(
             ServiceLifetime::SINGLETON,
-            $this->services->getLifetime('foo'),
+            $this->services->getInstanceLifetime('foo'),
         );
     }
 
-    public function testGetLifetimeOfAnInstancePrefersItOverTheDefinition() : void
+    public function testGetInstanceLifetimeWithoutInstance() : void
+    {
+        $this->expectException(ServiceThrowable::class);
+        $this->services->getInstanceLifetime('foo');
+    }
+
+    public function testGetInstanceLifetimeWithOnlyADefinition() : void
+    {
+        $this->services->definition('foo')->setLifetime(ServiceLifetime::SINGLETON);
+        $this->expectException(ServiceThrowable::class);
+        $this->services->getInstanceLifetime('foo');
+    }
+
+    public function testGetInstanceLifetimeOverADefinition() : void
     {
         $this->services->definition('foo')->setLifetime(ServiceLifetime::SCOPED);
 
@@ -415,26 +428,11 @@ class ServicesTest extends \PHPUnit\Framework\TestCase
 
         $this->assertSame(
             ServiceLifetime::SINGLETON,
-            $this->services->getLifetime('foo'),
+            $this->services->getInstanceLifetime('foo'),
         );
     }
 
-    public function testGetLifetimeFallsBackToTheDefinition() : void
-    {
-        $this->services->definition('foo')->setLifetime(ServiceLifetime::TRANSIENT);
-
-        $this->assertSame(
-            ServiceLifetime::TRANSIENT,
-            $this->services->getLifetime('foo'),
-        );
-    }
-
-    public function testGetLifetimeWithNeither() : void
-    {
-        $this->assertNull($this->services->getLifetime('foo'));
-    }
-
-    public function testGetLifetimeFollowsAlias() : void
+    public function testGetInstanceLifetimeFollowsAlias() : void
     {
         $this->services
             ->setInstance('bar', new FakeService(), ServiceLifetime::SINGLETON);
@@ -443,7 +441,7 @@ class ServicesTest extends \PHPUnit\Framework\TestCase
 
         $this->assertSame(
             ServiceLifetime::SINGLETON,
-            $this->services->getLifetime('foo'),
+            $this->services->getInstanceLifetime('foo'),
         );
     }
 

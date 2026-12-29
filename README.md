@@ -170,10 +170,9 @@ that fetches an unconfigured class is flagged too, marked `(SCOPED by default)`;
 a definition giving that class a `SINGLETON` or `TRANSIENT` lifetime settles it.
 A `SINGLETON` can still reach a `SCOPED` service through an intermediary that
 fetches it each time it is asked, since that fetch happens outside any build.
-The check finds a set instance's lifetime through `Services::getLifetime()`, so
-with another registry it skips set instances. It checks only the builds in the
-fiber that fetches the service, so a fiber that a `SINGLETON`'s factory starts
-or resumes is not checked against that `SINGLETON`.
+The check covers only the builds in the fiber that fetches the service, so a
+fiber that a `SINGLETON`'s factory starts or resumes is not checked against that
+`SINGLETON`.
 
 ## Classes
 

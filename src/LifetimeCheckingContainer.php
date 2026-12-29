@@ -90,20 +90,14 @@ class LifetimeCheckingContainer extends Container
     }
 
     /**
-     * Returns the lifetime a fetch of the service would have, or null if the
-     * registry cannot say.
+     * Returns the lifetime a fetch of the service would have.
      *
      * @param non-empty-string $serviceName
      */
-    protected function lifetimeOf(string $serviceName) : ?string
+    protected function lifetimeOf(string $serviceName) : string
     {
-        if (! $this->services->hasInstance($serviceName)) {
-            return $this->definitionFor($serviceName)->getLifetime();
-        }
-
-        // the interface gives no way to ask an instance's lifetime
-        return $this->services instanceof Services
-            ? $this->services->getLifetime($serviceName)
-            : null;
+        return $this->services->hasInstance($serviceName)
+            ? $this->services->getInstanceLifetime($serviceName)
+            : $this->definitionFor($serviceName)->getLifetime();
     }
 }

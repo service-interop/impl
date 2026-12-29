@@ -157,6 +157,31 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         $this->assertCaptive('mailer', 'mailer (SINGLETON) -> request (SCOPED)');
     }
 
+    public function testScopedInstanceOverASingletonDefinitionIsFlagged() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'request');
+        $this->define('request', ServiceLifetime::SINGLETON);
+
+        $this->services
+            ->setInstance('request', new FakeService(), ServiceLifetime::SCOPED);
+
+        $this->assertCaptive('mailer', 'mailer (SINGLETON) -> request (SCOPED)');
+    }
+
+    public function testSingletonInstanceOverAScopedDefinitionPasses() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'config');
+        $this->define('config', ServiceLifetime::SCOPED);
+
+        $this->services
+            ->setInstance('config', new FakeService(), ServiceLifetime::SINGLETON);
+
+        $this->assertInstanceOf(
+            FakeService::class,
+            $this->container->getService('mailer'),
+        );
+    }
+
     public function testTransientBetweenPassesTheSingletonThrough() : void
     {
         $this->define('mailer', ServiceLifetime::SINGLETON, 'helper');
