@@ -105,12 +105,13 @@ return that class from `newDefinition()`, built for
 `$this->getAlias($serviceName)` so that the registry still follows aliases.
 
 The registry and definitions throw a `ServiceException`. When a definition
-builds a service, an error from the factory, an extender, the constructor, or
-from autoloading the class passes through as it is. A container that cannot
-return a service throws an `IocThrowable`. One thrown while building the
-service, such as from a dependency, passes through as it is; any other failure
-comes as a `ContainerException` with the cause as its previous exception. A
-circular dependency throws a `ContainerException` that names the path:
+builds a service, an error from the factory, an extender, the constructor,
+autoloading the class, or PHP creating the object passes through as it is. A
+container that cannot return a service throws an `IocThrowable`. One thrown
+while building the service, such as from a dependency, passes through as it is;
+any other failure comes as a `ContainerException` with the cause as its previous
+exception. A circular dependency throws a `ContainerException` that names the
+path:
 
 ```php
 use IocInterop\Interface\IocThrowable;

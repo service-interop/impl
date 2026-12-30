@@ -324,6 +324,64 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         }
     }
 
+    public function testFailingAutoloaderRunsOnceUnderASingleton() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'FakeNoSuchClass');
+        $calls = 0;
+
+        $autoload = function (string $class) use (&$calls) : void {
+            if ($class === 'FakeNoSuchClass') {
+                $calls ++;
+                throw new RuntimeException("autoload {$calls}");
+            }
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $this->container->getService('mailer');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                "Cannot get service 'FakeNoSuchClass': autoload 1",
+                $e->getMessage(),
+            );
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+
+        $this->assertSame(1, $calls);
+    }
+
+    public function testSilentAutoloaderRunsOnceUnderASingleton() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'FakeNoSuchClass');
+        $calls = 0;
+
+        $autoload = function (string $class) use (&$calls) : void {
+            if ($class === 'FakeNoSuchClass') {
+                $calls ++;
+            }
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $this->container->getService('mailer');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                "Cannot get service 'FakeNoSuchClass': Cannot build service "
+                    . "'FakeNoSuchClass': 'FakeNoSuchClass' is not a class",
+                $e->getMessage(),
+            );
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+
+        $this->assertSame(1, $calls);
+    }
+
     public function testAbstractClassGetsItsOwnError() : void
     {
         $this->define('mailer', ServiceLifetime::SINGLETON, 'user');

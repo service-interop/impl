@@ -4,7 +4,9 @@ declare(strict_types=1);
 namespace ServiceInterop\Impl;
 
 use Fiber;
+use ReflectionClass;
 use ServiceInterop\Interface\ServiceLifetime;
+use ServiceInterop\Interface\ServiceThrowable;
 use Throwable;
 
 /**
@@ -24,7 +26,7 @@ class LifetimeCheckingContainer extends Container
             $service = parent::serviceFor($serviceName);
         } catch (Throwable $e) {
             // a name it cannot build at all fails on its own
-            if ($chain === null || ! $this->hasService($serviceName)) {
+            if ($chain === null || ! $this->canBuild($serviceName)) {
                 throw $e;
             }
 
@@ -87,6 +89,34 @@ class LifetimeCheckingContainer extends Container
         }
 
         return null;
+    }
+
+    /**
+     * Can the container build a service it failed to build? This answers as
+     * hasService() does for a name with no instance, without autoloading a
+     * class that the failed build already tried to load.
+     *
+     * @param non-empty-string $serviceName
+     */
+    protected function canBuild(string $serviceName) : bool
+    {
+        try {
+            $definition = $this->definitionFor($serviceName);
+        } catch (ServiceThrowable) {
+            return false;
+        }
+
+        if ($definition->hasFactory()) {
+            return true;
+        }
+
+        $class = $definition->hasClass()
+            ? $definition->getClass()
+            : $definition->getServiceName();
+
+        // the failed build already ran the autoloader for this class
+        return class_exists($class, false)
+            && (new ReflectionClass($class))->isInstantiable();
     }
 
     /**

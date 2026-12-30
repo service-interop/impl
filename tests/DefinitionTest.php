@@ -253,77 +253,72 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         $this->assertSame('ba', $service->note);
     }
 
-    public function testBuildWithClassTheEngineRefuses() : void
+    public function testBuildWithClassTheEngineRefusesPropagates() : void
     {
         $definition = new Definition(Generator::class);
 
         try {
             $definition->buildInstance($this->ioc);
-            $this->fail('expected a ServiceThrowable');
-        } catch (ServiceThrowable $e) {
-            $previous = $e->getPrevious();
-            $this->assertInstanceOf(\Error::class, $previous);
-
-            $this->assertStringContainsString(
-                $previous->getMessage(),
-                $e->getMessage(),
-            );
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
+            $this->assertStringContainsString('Generator', $e->getMessage());
         }
     }
 
-    public function testBuildWithFailingPropertyDefaultKeepsTheCause() : void
+    public function testBuildWithFailingPropertyDefaultPropagates() : void
     {
         $definition = new Definition(FakeBadDefaultService::class);
 
         try {
             $definition->buildInstance($this->ioc);
-            $this->fail('expected a ServiceThrowable');
-        } catch (ServiceThrowable $e) {
-            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
             $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
         }
     }
 
-    public function testBuildWithFailingClassConstantDefaultKeepsTheCause() : void
+    public function testBuildWithFailingClassConstantDefaultPropagates() : void
     {
         $definition = new Definition(FakeBadClassConstantService::class);
 
         try {
             $definition->buildInstance($this->ioc);
-            $this->fail('expected a ServiceThrowable');
-        } catch (ServiceThrowable $e) {
-            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
             $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
         }
     }
 
-    public function testBuildWithConstructorAndFailingPropertyDefault() : void
+    public function testBuildWithConstructorAndFailingPropertyDefaultPropagates() : void
     {
         $definition = new Definition(FakeBadDefaultConstructorService::class);
 
         try {
             $definition->buildInstance($this->ioc);
-            $this->fail('expected a ServiceThrowable');
-        } catch (ServiceThrowable $e) {
-            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
             $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
         }
     }
 
-    public function testBuildWithConstructorAndFailingClassConstantDefault() : void
+    public function testBuildWithConstructorAndFailingClassConstantDefaultPropagates() : void
     {
         $definition = new Definition(FakeBadClassConstantConstructorService::class);
 
         try {
             $definition->buildInstance($this->ioc);
-            $this->fail('expected a ServiceThrowable');
-        } catch (ServiceThrowable $e) {
-            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
             $this->assertStringContainsString('NO_SUCH_CONSTANT', $e->getMessage());
         }
     }
 
-    public function testBuildWithSubclassOfClassTheEngineRefuses() : void
+    public function testBuildWithSubclassOfClassTheEngineRefusesPropagates() : void
     {
         if (! class_exists(\Odbc\Connection::class)) {
             $this->markTestSkipped('The odbc extension is not loaded.');
@@ -333,9 +328,9 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
 
         try {
             $definition->buildInstance($this->ioc);
-            $this->fail('expected a ServiceThrowable');
-        } catch (ServiceThrowable $e) {
-            $this->assertInstanceOf(\Error::class, $e->getPrevious());
+            $this->fail('expected the Error');
+        } catch (Throwable $e) {
+            $this->assertSame(\Error::class, $e::class);
             $this->assertStringContainsString('Odbc\\Connection', $e->getMessage());
         }
     }
@@ -445,7 +440,6 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
         } catch (ServiceThrowable $failure) {
         }
 
-        // created at the same depth as a refusal, by a call from newInstanceOf()
         FakeHeldFailureService::$failure = $failure;
         $definition = new Definition(FakeHeldFailureService::class);
 
@@ -504,7 +498,6 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
             return $levels === 0 ? $create() : $deepen($levels - 1);
         };
 
-        // one of these has as many frames as an engine refusal does
         foreach (range(0, 12) as $levels) {
             $failure = $deepen($levels);
             FakeHeldFailureService::$failure = $failure;

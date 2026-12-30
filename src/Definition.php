@@ -8,7 +8,6 @@ use ReflectionClass;
 use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceTypeAliases;
-use Throwable;
 
 /**
  * @phpstan-import-type service_extender_callable from ServiceTypeAliases
@@ -278,32 +277,6 @@ class Definition implements ServiceDefinition
             );
         }
 
-        // the engine refuses some classes that reflection calls instantiable
-        try {
-            return $reflection->newInstance();
-        } catch (Throwable $e) {
-            // a refusal is created by the newInstance() call above, one frame down
-            $depth = count(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS)) + 1;
-            $trace = $e->getTrace();
-
-            // some PHP versions add a frame for a class constant default
-            if (($trace[0]['function'] ?? null) === '[constant expression]') {
-                array_shift($trace);
-            }
-
-            $refused = count($trace) === $depth
-                && $trace[0]['function'] === 'newInstance'
-                && ($trace[1]['function'] ?? null) === __FUNCTION__;
-
-            if (! $refused) {
-                throw $e;
-            }
-
-            throw ServiceException::cannotBuild(
-                $this->serviceName,
-                "'{$class}' cannot be instantiated: {$e->getMessage()}",
-                $e,
-            );
-        }
+        return $reflection->newInstance();
     }
 }
