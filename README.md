@@ -140,6 +140,14 @@ detected one build later. A clone, or an unserialized copy, starts with no
 record, so a clone taken while building a service does not see that build, and a
 cycle through a clone is not detected.
 
+Swoole coroutines are not PHP fibers, so they all share the record kept outside
+any fiber. While one coroutine waits in a build, another that fetches the same
+service throws a `ContainerException` for a circular dependency. Under a
+`LifetimeCheckingContainer`, one that fetches a `SCOPED` service while another
+is building a `SINGLETON` throws one for a captive dependency. A container for
+each coroutine, over one shared registry, keeps their records apart and still
+shares `SINGLETON` instances through the registry.
+
 For a shared service, an instance set under its name while it is being built, by
 another fiber or by the build itself, is the one kept, and the object the build
 returns is discarded. If that instance was set under a lifetime other than the
