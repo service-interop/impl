@@ -6,7 +6,6 @@ namespace ServiceInterop\Impl;
 use Fiber;
 use ReflectionClass;
 use ServiceInterop\Interface\ServiceLifetime;
-use ServiceInterop\Interface\ServiceThrowable;
 use Throwable;
 
 /**
@@ -22,32 +21,22 @@ class LifetimeCheckingContainer extends Container
     {
         $chain = $this->captiveChain($serviceName);
 
-        if ($chain === null) {
-            return parent::serviceFor($serviceName);
-        }
-
-        // notes each class the build asks the autoloaders for
-        $requested = [];
-        $note = function (string $class) use (&$requested) : void {
-            $requested[strtolower($class)] = true;
-        };
-
-        spl_autoload_register($note, true, true);
-
         try {
-            parent::serviceFor($serviceName);
+            $service = parent::serviceFor($serviceName);
         } catch (Throwable $e) {
             // a name it cannot build at all fails on its own
-            if (! $this->canBuild($serviceName, $requested)) {
+            if ($chain === null || ! $this->canBuild($serviceName)) {
                 throw $e;
             }
 
             throw ContainerException::captiveDependency($chain, $e);
-        } finally {
-            spl_autoload_unregister($note);
         }
 
-        throw ContainerException::captiveDependency($chain);
+        if ($chain !== null) {
+            throw ContainerException::captiveDependency($chain);
+        }
+
+        return $service;
     }
 
     /**
@@ -103,17 +92,17 @@ class LifetimeCheckingContainer extends Container
 
     /**
      * Can the container build a service it failed to build? This answers as
-     * hasService() does for a name with no instance, without autoloading a
-     * class that the failed build already asked the autoloaders for.
+     * hasService() does for a name with no instance, but from the classes
+     * already loaded, so it never runs an autoloader.
      *
      * @param non-empty-string $serviceName
-     * @param array<string, true> $requested the classes the build asked for
      */
-    protected function canBuild(string $serviceName, array $requested) : bool
+    protected function canBuild(string $serviceName) : bool
     {
+        // a failure here would replace the build's own
         try {
             $definition = $this->definitionFor($serviceName);
-        } catch (ServiceThrowable) {
+        } catch (Throwable) {
             return false;
         }
 
@@ -125,9 +114,8 @@ class LifetimeCheckingContainer extends Container
             ? $definition->getClass()
             : $definition->getServiceName();
 
-        $autoload = ! isset($requested[strtolower(ltrim($class, '\\'))]);
-
-        return class_exists($class, $autoload)
+        // the build ran the autoloader if it reached the class
+        return class_exists($class, false)
             && (new ReflectionClass($class))->isInstantiable();
     }
 

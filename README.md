@@ -169,7 +169,9 @@ there is one, that failure is attached as the previous exception, a circular
 dependency included. As with a cycle, a factory that catches the exception hides
 it, and builds its service without that dependency. A name that `hasService()`
 says cannot be built at all, such as an abstract class or a name that is not a
-class, fails with its own error instead of the captive one. A name with neither
+class, fails with its own error instead of the captive one. So does a build
+that fails before it loads its class, as a `Definition` subclass might; the
+captive error comes once that build succeeds. A name with neither
 an instance nor a definition is built under the default lifetime, so a
 `SINGLETON` that fetches an unconfigured class is flagged too, marked
 `(SCOPED by default)`; a definition giving that class a `SINGLETON` or
