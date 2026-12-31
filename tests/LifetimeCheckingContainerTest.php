@@ -10,6 +10,7 @@ use RuntimeException;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
 use ServiceInterop\Impl\Fake\FakeCurrentUserProvider;
 use ServiceInterop\Impl\Fake\FakeService;
+use ServiceInterop\Impl\Fake\FakeUnloadedService;
 use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceTypeAliases;
@@ -139,6 +140,81 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
         }
 
         $this->fail('expected an IocThrowable');
+    }
+
+    /**
+     * Fetches the service, which fails, and returns how many times an
+     * autoloader was asked for FakeNoSuchClass in any case.
+     *
+     * @param non-empty-string $serviceName
+     */
+    protected function autoloadsOfFakeNoSuchClass(string $serviceName) : int
+    {
+        $calls = 0;
+
+        $autoload = function (string $class) use (&$calls) : void {
+            if (strtolower($class) === 'fakenosuchclass') {
+                $calls ++;
+            }
+        };
+
+        spl_autoload_register($autoload);
+
+        try {
+            $this->container->getService($serviceName);
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable) {
+            return $calls;
+        } finally {
+            spl_autoload_unregister($autoload);
+        }
+    }
+
+    /**
+     * Returns a registry whose definitions build a class through $build.
+     *
+     * @param \Closure(string) : object $build
+     */
+    protected function servicesBuilding(\Closure $build) : Services
+    {
+        return new class ($build) extends Services {
+            /**
+             * @param \Closure(string) : object $build
+             */
+            public function __construct(protected \Closure $build)
+            {
+            }
+
+            public function newDefinition(string $serviceName) : ServiceDefinition
+            {
+                return new class ($serviceName, $this->build) extends Definition {
+                    /**
+                     * @param non-empty-string $serviceName
+                     * @param \Closure(string) : object $build
+                     */
+                    public function __construct(
+                        string $serviceName,
+                        protected \Closure $build,
+                    ) {
+                        parent::__construct($serviceName);
+                    }
+
+                    protected function newInstanceOf(
+                        IocContainer $ioc,
+                        string $class,
+                    ) : object
+                    {
+                        return ($this->build)($class);
+                    }
+                };
+            }
+        };
+    }
+
+    protected function useServices(Services $services) : void
+    {
+        $this->services = $services;
+        $this->container = new LifetimeCheckingContainer($services);
     }
 
     public function testSingletonRetainingScopedDefinition() : void
@@ -354,6 +430,68 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
                     . "'x' is not a class",
                 $e->getMessage(),
             );
+        }
+    }
+
+    public function testBuildFailingBeforeItLoadsTheClassIsTheCaptiveErrorsPrevious() : void
+    {
+        $failure = new RuntimeException('no config');
+
+        $this->useServices(
+            $this->servicesBuilding(fn (string $class) : object => throw $failure),
+        );
+
+        $this->define(
+            'app',
+            ServiceLifetime::SINGLETON,
+            FakeUnloadedService::class,
+        );
+
+        $this->assertFalse(class_exists(FakeUnloadedService::class, false));
+
+        $e = $this->assertCaptive(
+            'app',
+            'app (SINGLETON) -> '
+                . FakeUnloadedService::class
+                . ' (SCOPED by default)',
+        );
+
+        $this->assertSame($failure, $e->getPrevious());
+    }
+
+    public function testLeadingBackslashRunsTheAutoloaderOnceUnderASingleton() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, '\\FakeNoSuchClass');
+        $this->assertSame(1, $this->autoloadsOfFakeNoSuchClass('mailer'));
+    }
+
+    public function testClassAskedForInAnotherCaseRunsTheAutoloaderOnce() : void
+    {
+        // a definition that loads the class under another case, then fails
+        $this->useServices(
+            $this->servicesBuilding(
+                function (string $class) : object {
+                    class_exists(strtoupper($class));
+
+                    throw new RuntimeException("no {$class}");
+                },
+            ),
+        );
+
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'FakeNoSuchClass');
+        $this->assertSame(1, $this->autoloadsOfFakeNoSuchClass('mailer'));
+    }
+
+    public function testCheckLeavesTheAutoloadersAsItFoundThem() : void
+    {
+        $this->define('mailer', ServiceLifetime::SINGLETON, 'FakeNoSuchClass');
+        $autoloaders = spl_autoload_functions();
+
+        try {
+            $this->container->getService('mailer');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable) {
+            $this->assertSame($autoloaders, spl_autoload_functions());
         }
     }
 

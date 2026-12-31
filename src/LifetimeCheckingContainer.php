@@ -22,22 +22,32 @@ class LifetimeCheckingContainer extends Container
     {
         $chain = $this->captiveChain($serviceName);
 
+        if ($chain === null) {
+            return parent::serviceFor($serviceName);
+        }
+
+        // notes each class the build asks the autoloaders for
+        $requested = [];
+        $note = function (string $class) use (&$requested) : void {
+            $requested[strtolower($class)] = true;
+        };
+
+        spl_autoload_register($note, true, true);
+
         try {
-            $service = parent::serviceFor($serviceName);
+            parent::serviceFor($serviceName);
         } catch (Throwable $e) {
             // a name it cannot build at all fails on its own
-            if ($chain === null || ! $this->canBuild($serviceName)) {
+            if (! $this->canBuild($serviceName, $requested)) {
                 throw $e;
             }
 
             throw ContainerException::captiveDependency($chain, $e);
+        } finally {
+            spl_autoload_unregister($note);
         }
 
-        if ($chain !== null) {
-            throw ContainerException::captiveDependency($chain);
-        }
-
-        return $service;
+        throw ContainerException::captiveDependency($chain);
     }
 
     /**
@@ -94,11 +104,12 @@ class LifetimeCheckingContainer extends Container
     /**
      * Can the container build a service it failed to build? This answers as
      * hasService() does for a name with no instance, without autoloading a
-     * class that the failed build already tried to load.
+     * class that the failed build already asked the autoloaders for.
      *
      * @param non-empty-string $serviceName
+     * @param array<string, true> $requested the classes the build asked for
      */
-    protected function canBuild(string $serviceName) : bool
+    protected function canBuild(string $serviceName, array $requested) : bool
     {
         try {
             $definition = $this->definitionFor($serviceName);
@@ -114,8 +125,9 @@ class LifetimeCheckingContainer extends Container
             ? $definition->getClass()
             : $definition->getServiceName();
 
-        // the failed build already ran the autoloader for this class
-        return class_exists($class, false)
+        $autoload = ! isset($requested[strtolower(ltrim($class, '\\'))]);
+
+        return class_exists($class, $autoload)
             && (new ReflectionClass($class))->isInstantiable();
     }
 
