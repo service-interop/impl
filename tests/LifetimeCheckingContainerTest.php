@@ -10,6 +10,7 @@ use RuntimeException;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
 use ServiceInterop\Impl\Fake\FakeCurrentUserProvider;
 use ServiceInterop\Impl\Fake\FakeService;
+use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
 use ServiceInterop\Interface\ServiceTypeAliases;
 
@@ -319,6 +320,38 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
             $this->assertSame(
                 "Cannot get service 'NoSuchThing': Cannot build service "
                     . "'NoSuchThing': 'NoSuchThing' is not a class",
+                $e->getMessage(),
+            );
+        }
+    }
+
+    public function testRegistryRefusingAfterAFailedBuildKeepsTheBuildError() : void
+    {
+        // newDefinition() succeeds for the lifetime lookup and the build, then refuses
+        $services = new class extends Services {
+            public int $calls = 0;
+
+            public function newDefinition(string $serviceName) : ServiceDefinition
+            {
+                if ($serviceName === 'x' && ++ $this->calls > 2) {
+                    throw new ServiceException("refused on call {$this->calls}");
+                }
+
+                return parent::newDefinition($serviceName);
+            }
+        };
+
+        $services->definition('app')
+            ->setLifetime(ServiceLifetime::SINGLETON)
+            ->setFactory($this->fetching('x'));
+
+        try {
+            (new LifetimeCheckingContainer($services))->getService('app');
+            $this->fail('expected an IocThrowable');
+        } catch (IocThrowable $e) {
+            $this->assertSame(
+                "Cannot get service 'x': Cannot build service 'x': "
+                    . "'x' is not a class",
                 $e->getMessage(),
             );
         }

@@ -110,8 +110,7 @@ autoloading the class, or PHP creating the object passes through as it is. A
 container that cannot return a service throws an `IocThrowable`. One thrown
 while building the service, such as from a dependency, passes through as it is;
 any other failure comes as a `ContainerException` with the cause as its previous
-exception. A circular dependency throws a `ContainerException` that names the
-path:
+exception:
 
 ```php
 use IocInterop\Interface\IocThrowable;
@@ -122,6 +121,9 @@ try {
     // ...
 }
 ```
+
+A circular dependency throws a `ContainerException` that names the path, as in
+`Circular service dependency: A -> B -> A`.
 
 Each fiber keeps its own record of the services it is building, so two fibers
 can build the same service at once. A build also checks the records of fibers
