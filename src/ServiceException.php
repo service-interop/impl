@@ -16,6 +16,13 @@ class ServiceException extends RuntimeException implements ServiceThrowable
         return new self('Service alias cycle: ' . implode(' -> ', $chain));
     }
 
+    public static function aliasConflict(string $from) : self
+    {
+        return new self(
+            "Cannot set '{$from}' as an alias: an instance or definition is set under it",
+        );
+    }
+
     public static function aliasedDefinition(string $serviceName) : self
     {
         return new self(

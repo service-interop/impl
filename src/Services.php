@@ -219,9 +219,8 @@ class Services implements ServiceRegistry
             throw ServiceException::aliasCycle($chain);
         }
 
-        if (! $this->hasAlias($from)) {
-            $this->unsetInstance($from);
-            $this->unsetDefinition($from);
+        if (isset($this->instances[$from]) || isset($this->definitions[$from])) {
+            throw ServiceException::aliasConflict($from);
         }
 
         $this->aliases[$from] = $to;

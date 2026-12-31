@@ -513,43 +513,36 @@ class ServicesTest extends \PHPUnit\Framework\TestCase
         $this->assertFalse($this->services->hasDefinition('bar'));
     }
 
-    public function testSetAliasUnsetsTheInstanceAndDefinitionUnderTheName() : void
-    {
-        $singleton = new FakeService();
-
-        $this->services
-            ->setInstance('a', new FakeService(), ServiceLifetime::SCOPED);
-
-        $this->services->setDefinition(new Definition('a'));
-        $this->services->setInstance('b', $singleton, ServiceLifetime::SINGLETON);
-        $this->services->setAlias('a', 'b');
-
-        $this->services->unsetAlias('a');
-        $this->assertFalse($this->services->hasInstance('a'));
-        $this->assertFalse($this->services->hasDefinition('a'));
-        $this->assertSame($singleton, $this->services->getInstance('b'));
-
-        // the lifetime went with it, so a new lifetime does not conflict
-        $this->services
-            ->setInstance('a', new FakeService(), ServiceLifetime::SINGLETON);
-
-        $this->assertTrue($this->services->hasInstance('a'));
-    }
-
-    public function testSetAliasRefusedLeavesTheEntriesUnderTheName() : void
+    public function testSetAliasRefusesANameWithAnInstance() : void
     {
         $service = new FakeService();
-        $definition = new Definition('p');
-        $this->services->setInstance('p', $service, ServiceLifetime::SCOPED);
-        $this->services->setDefinition($definition);
-        $this->services->setAlias('q', 'p');
+        $this->services->setInstance('a', $service, ServiceLifetime::SCOPED);
 
         try {
-            $this->services->setAlias('p', 'q');
+            $this->services->setAlias('a', 'b');
             $this->fail('Expected a ServiceThrowable');
         } catch (ServiceThrowable $e) {
-            $this->assertSame($service, $this->services->getInstance('p'));
-            $this->assertSame($definition, $this->services->getDefinition('p'));
+            $this->assertSame(
+                "Cannot set 'a' as an alias: an instance or definition is set under it",
+                $e->getMessage(),
+            );
+
+            $this->assertFalse($this->services->hasAlias('a'));
+            $this->assertSame($service, $this->services->getInstance('a'));
+        }
+    }
+
+    public function testSetAliasRefusesANameWithADefinition() : void
+    {
+        $definition = new Definition('a');
+        $this->services->setDefinition($definition);
+
+        try {
+            $this->services->setAlias('a', 'b');
+            $this->fail('Expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertFalse($this->services->hasAlias('a'));
+            $this->assertSame($definition, $this->services->getDefinition('a'));
         }
     }
 

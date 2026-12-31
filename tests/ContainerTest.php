@@ -283,6 +283,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             ->setLifetime(ServiceLifetime::SINGLETON)
             ->setFactory(
                 function (IocContainer $ioc) use ($services) : object {
+                    $services->unsetDefinition('bar');
                     $services->setAlias('bar', 'baz');
                     return new FakeService();
                 },
@@ -317,6 +318,7 @@ class ContainerTest extends \PHPUnit\Framework\TestCase
             ->setLifetime(ServiceLifetime::TRANSIENT)
             ->setFactory(
                 function (IocContainer $ioc) use ($services, $built) : object {
+                    $services->unsetDefinition('bar');
                     $services->setAlias('bar', 'baz');
                     return $built;
                 },
