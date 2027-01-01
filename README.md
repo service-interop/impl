@@ -4,9 +4,11 @@
 [![PDS Composer Script Names](https://img.shields.io/badge/pds-composer--script--names-blue?style=flat-square)](https://github.com/php-pds/composer-script-names)
 
 Reference implementations of the [Service-Interop][] interfaces for PHP 8.4+,
-with an [Ioc-Interop][] container that obtains its services from them.
+along with an [Ioc-Interop][] container that gets its services from them.
 
 ## Installation
+
+Install this package via [Composer][]:
 
 ```
 composer require service-interop/impl
@@ -14,9 +16,9 @@ composer require service-interop/impl
 
 ## Usage
 
-### Registering services
+### Registering Services
 
-Register services in a [_ServiceProvider_][] of your own:
+Register your services in a [_ServiceProvider_][] of your own, like so:
 
 ```php
 use IocInterop\Interface\IocContainer;
@@ -68,13 +70,14 @@ class AppProvider implements ServiceProvider
 }
 ```
 
-Since `getService()` returns `object`, the factory fetches `PDO` through a
-helper that checks its class before passing it to the constructor.
+Because `getService()` returns an `object`, the example factory fetches its
+`PDO` through a helper that checks the class before passing it to the
+constructor.
 
-### Getting a container
+### Getting a Container
 
-Give the providers to a `ContainerFactory`, which runs them once, and ask it
-for a container for each request:
+Pass your providers to a _ContainerFactory_, which runs them once. Then get a
+new container from it for each request:
 
 ```php
 use ServiceInterop\Impl\ContainerFactory;
@@ -89,36 +92,44 @@ $logger = $ioc->getService(Logger::class);
 
 ### Lifetimes
 
-A definition's lifetime sets which calls share the service it builds:
+The lifetime on a definition determines which calls share the service it builds:
 
-- `SCOPED`, the default: calls to any container from the same factory, until the
-  next `newContainer()` call. Every `newContainer()` call clears the `SCOPED`
-  instances, the first one included, so a provider sets an instance meant for
-  every request as `SINGLETON`.
-- `SINGLETON`: calls to any container from the same factory.
-- `TRANSIENT`: none; each `getService()` call builds a new one.
+- `SCOPED` (the default) shares the service across all containers from the same
+  factory, until the next `newContainer()` call. Every `newContainer()` call
+  clears the `SCOPED` instances, including the first call, so set an instance
+  meant for every request as a `SINGLETON`.
 
-The containers share the factory's registry, so a factory serves one request
-at a time.
+- `SINGLETON` shares the service across all containers from the same factory.
 
-### Classes without a factory
+- `TRANSIENT` shares nothing; each `getService()` call builds a new instance.
 
-A definition without a factory calls the constructor of its class, or of the
-service name as a class, with no arguments, so a class whose constructor
-requires arguments fails to build. `hasService()` still returns true for that
-class, since a subclass may autowire it. To autowire, extend `Definition` and
-override `newInstanceOf()`, then extend `Services` so that `newDefinition()`
-returns that subclass, built for `$this->getAlias($serviceName)` so that the
-registry still follows aliases.
+All the containers share the factory's registry, so a factory serves only one
+request at a time.
+
+### Classes Without a Factory
+
+A definition without a factory instantiates its class (or the service name as a
+class) by calling its constructor with no arguments, so a class whose
+constructor requires arguments will fail to build. However, `hasService()` still
+returns true for that class, since a subclass might autowire it.
+
+To autowire constructor arguments, extend _Definition_ and override
+`newInstanceOf()`; then extend _Services_ so that `newDefinition()` returns your
+subclass, built for `$this->getAlias($serviceName)` so that the registry still
+follows aliases.
 
 ## Errors
 
-The registry and definitions throw a `ServiceException`. While a definition
-builds a service, an error from the factory, an extender, the constructor, the
-autoloader, or PHP creating the object passes through unchanged. A container
-that cannot return a service throws an `IocThrowable`. One thrown during the
-build, such as by a dependency, passes through unchanged; any other failure is
-wrapped in a `ContainerException`, with the cause as its previous exception:
+The registry and definitions throw a _ServiceException_. However, while a
+definition builds a service, any error from the factory, an extender, the
+constructor, the autoloader, or PHP itself creating the object passes through
+unchanged.
+
+A container that cannot return a service throws an _IocThrowable_. An
+_IocThrowable_ from the build itself (e.g. from a dependency) passes through
+unchanged; any other failure is wrapped in a _ContainerException_, with the
+cause as its previous exception. Catch the _IocThrowable_ marker interface
+instead of the concrete exception, like so:
 
 ```php
 use IocInterop\Interface\IocThrowable;
@@ -130,13 +141,13 @@ try {
 }
 ```
 
-A circular dependency throws a `ContainerException` that names the path, as in
-`Circular service dependency: A -> B -> A`.
+A circular dependency throws a _ContainerException_ that names the dependency
+path, e.g. `Circular service dependency: A -> B -> A`.
 
-## Checking lifetimes
+## Checking Lifetimes
 
-To check lifetimes, such as while developing or in tests, use a
-`LifetimeCheckingContainerFactory` in place of the `ContainerFactory`:
+To check service lifetimes while developing or testing, use a
+_LifetimeCheckingContainerFactory_ in place of the _ContainerFactory_:
 
 ```php
 use ServiceInterop\Impl\LifetimeCheckingContainerFactory;
@@ -147,60 +158,77 @@ $checkingFactory = new LifetimeCheckingContainerFactory(
 );
 ```
 
-Its containers throw a `ContainerException` when a `SINGLETON` being built
-fetches a `SCOPED` service, directly or through `TRANSIENT` services built for
-it, since the `SINGLETON` would keep that service past its request. The message
-names the path from the innermost `SINGLETON`, as in `Captive service
-dependency: AuditLog (SINGLETON) -> CurrentUser (SCOPED)`.
+Its containers throw a _ContainerException_ when a `SINGLETON` being built
+fetches a `SCOPED` service, whether directly or through `TRANSIENT` services
+built for it. (The `SINGLETON` would otherwise keep that `SCOPED` service past
+the end of its request.) The message names the dependency path from the
+innermost `SINGLETON`, e.g. `Captive service dependency: AuditLog (SINGLETON) ->
+CurrentUser (SCOPED)`.
 
-If the `SCOPED` service also fails to build, as one that needs the current
-request does before there is one, that failure is the previous exception, a
-circular dependency included. As with a cycle, a factory that catches the
-exception hides it and builds its service without that dependency. A name that
-`hasService()` says cannot be built, such as an abstract class or a name that is
-not a class, fails with its own error instead. So does a build that fails before
-it loads its class, such as one in a `Definition` subclass; the captive error
-appears once that build succeeds.
+Further details:
 
-A name with neither an instance nor a definition is built under the default
-lifetime, so a `SINGLETON` that fetches an unconfigured class is flagged too,
-marked `(SCOPED by default)`; a definition that gives that class a `SINGLETON`
-or `TRANSIENT` lifetime clears the error. A `SINGLETON` can still reach a
-`SCOPED` service through an intermediary that fetches it on each call, since
-that fetch happens outside any build. The check covers only the builds in the
-fiber that fetches the service, so a fiber that a `SINGLETON`'s factory starts
-or resumes is not checked against that `SINGLETON`.
+- If the `SCOPED` service also fails to build (e.g. because it needs the current
+  request and there is none yet) that failure becomes the previous exception;
+  this includes a circular dependency.
 
-## Fibers and coroutines
+- As with a circular dependency, a factory that catches the exception hides it,
+  and builds its service without that dependency.
 
-Each fiber has its own record of the services it is building, so two fibers can
-build the same service at once. A build also checks the records of fibers still
-running beneath it, so it detects a cycle through a fiber it started.
+- A name that `hasService()` says cannot be built (e.g. an abstract class, or a
+  name that is not a class) fails with its own error instead. So does a build
+  that fails before it loads its class (e.g. in a _Definition_ subclass); the
+  captive error shows up once that build succeeds.
 
-A build inside a fiber does not check the record kept outside any fiber, because
-an event loop waiting there, as Revolt's does, starts fibers that are not part
-of that build. A waiting build, in a suspended fiber or in such an event loop,
-is not counted in any cycle: a cycle through a task it waits on goes undetected,
-and each such task starts the build again. A cycle through a fiber that a build
-outside any fiber starts, and that does not wait, is detected one build later. A
-clone or an unserialized copy starts with an empty record, so it does not see a
-build in progress, and a cycle through a clone goes undetected.
+- A name with no instance and no definition is built under the default lifetime,
+  so a `SINGLETON` that fetches an unconfigured class is flagged too, marked
+  `(SCOPED by default)`. Give that class a definition with a `SINGLETON` or
+  `TRANSIENT` lifetime to clear the error.
+
+- A `SINGLETON` can still reach a `SCOPED` service through an intermediary that
+  fetches it on each call, since that fetch happens outside any build.
+
+- The check covers only the builds in the fiber that fetches the service, so a
+  fiber that a `SINGLETON` factory starts or resumes is not checked against that
+  `SINGLETON`.
+
+## Fibers and Coroutines
+
+Each fiber keeps its own record of the services it is building, so two fibers
+can build the same service at the same time. A build also checks the records of
+fibers still running beneath it, so it will detect a cycle through a fiber it
+started.
+
+Cycle detection has these limits:
+
+- A build inside a fiber does not check the record kept outside any fiber,
+  because an event loop waiting there (as with Revolt) starts fibers that are
+  not part of that build.
+
+- A waiting build, whether in a suspended fiber or in such an event loop, is not
+  counted in any cycle. A cycle through a task it waits on goes undetected, and
+  each such task starts the build again.
+
+- A cycle through a fiber that a build outside any fiber starts, and that does
+  not wait, is detected one build later.
+
+- A clone or an unserialized copy starts with an empty record, so it does not
+  see a build in progress, and a cycle through a clone goes undetected.
 
 Swoole coroutines are not PHP fibers, so they all share the record kept outside
 any fiber. While one coroutine waits in a build, another that fetches the same
-service gets a `ContainerException` for a circular dependency. Under a
-`LifetimeCheckingContainer`, one that fetches a `SCOPED` service while another
-builds a `SINGLETON` gets one for a captive dependency. Giving each coroutine
-its own container over one shared registry keeps their records apart, and the
-registry still shares `SINGLETON` instances.
+service gets a _ContainerException_ for a circular dependency; under a
+_LifetimeCheckingContainer_, one that fetches a `SCOPED` service while another
+builds a `SINGLETON` gets one for a captive dependency. To avoid that, give each
+coroutine its own container over one shared registry; this keeps their records
+apart, and the registry still shares `SINGLETON` instances.
 
-If another fiber, or the build itself, sets an instance under a shared service's
+If another fiber (or the build itself) sets an instance under a shared service's
 name while the service is being built, the container keeps that instance and
 discards the object the build returns. If that instance was set with a lifetime
 other than the definition's, that `getService()` call throws a
-`ContainerException`, but the instance stays set and later calls return it. If
+_ContainerException_, but the instance stays set and later calls return it. If
 the name becomes an alias during the build, the container throws a
-`ContainerException`.
+_ContainerException_.
 
 ## Classes
 
@@ -216,13 +244,14 @@ the name becomes an alias during the build, the container throws a
 | _IocThrowable_            | `ContainerException` |
 
 All classes are in the `ServiceInterop\Impl` namespace. There is no
-_ServiceProvider_ class; applications write their own.
-`LifetimeCheckingContainer` and `LifetimeCheckingContainerFactory` extend
-`Container` and `ContainerFactory` with the lifetime check.
+_ServiceProvider_ class; you write your own. The _LifetimeCheckingContainer_ and
+_LifetimeCheckingContainerFactory_ classes extend _Container_ and
+_ContainerFactory_ with the lifetime check.
 
-See the [Service-Interop][] and [Ioc-Interop][] interface packages for the
-full specifications.
+See the [Service-Interop][] and [Ioc-Interop][] interface packages for the full
+specifications.
 
 [Service-Interop]: https://github.com/service-interop/interface
 [Ioc-Interop]: https://github.com/ioc-interop/interface
 [_ServiceProvider_]: https://github.com/service-interop/interface#serviceprovider
+[Composer]: https://getcomposer.org
