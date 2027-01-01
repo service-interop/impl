@@ -22,6 +22,7 @@ use ServiceInterop\Impl\Fake\FakeBadDefaultConstructorService;
 use ServiceInterop\Impl\Fake\FakeBadDefaultService;
 use ServiceInterop\Impl\Fake\FakeContainer;
 use ServiceInterop\Impl\Fake\FakeDecorator;
+use ServiceInterop\Impl\Fake\FakeEnumService;
 use ServiceInterop\Impl\Fake\FakeHeldFailureService;
 use ServiceInterop\Impl\Fake\FakeInstancer;
 use ServiceInterop\Impl\Fake\FakeNestedFactoryService;
@@ -29,6 +30,7 @@ use ServiceInterop\Impl\Fake\FakeNestedRefusalService;
 use ServiceInterop\Impl\Fake\FakeOdbcConstructorService;
 use ServiceInterop\Impl\Fake\FakeOptionalArgService;
 use ServiceInterop\Impl\Fake\FakePrivateConstructorService;
+use ServiceInterop\Impl\Fake\FakeProtectedConstructorService;
 use ServiceInterop\Impl\Fake\FakeRethrownRefusalService;
 use ServiceInterop\Impl\Fake\FakeService;
 use ServiceInterop\Impl\Fake\FakeSubService;
@@ -362,6 +364,40 @@ class DefinitionTest extends \PHPUnit\Framework\TestCase
     public function testBuildWithPrivateConstructor() : void
     {
         $definition = new Definition(FakePrivateConstructorService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertStringContainsString(
+                'is not instantiable',
+                $e->getMessage(),
+            );
+
+            $this->assertNull($e->getPrevious());
+        }
+    }
+
+    public function testBuildWithProtectedConstructor() : void
+    {
+        $definition = new Definition(FakeProtectedConstructorService::class);
+
+        try {
+            $definition->buildInstance($this->ioc);
+            $this->fail('expected a ServiceThrowable');
+        } catch (ServiceThrowable $e) {
+            $this->assertStringContainsString(
+                'is not instantiable',
+                $e->getMessage(),
+            );
+
+            $this->assertNull($e->getPrevious());
+        }
+    }
+
+    public function testBuildWithEnum() : void
+    {
+        $definition = new Definition(FakeEnumService::class);
 
         try {
             $definition->buildInstance($this->ioc);
