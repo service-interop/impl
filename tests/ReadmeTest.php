@@ -20,6 +20,10 @@ class ReadmeTest extends \PHPUnit\Framework\TestCase
 
     public function testExamplesRun() : void
     {
+        if (! extension_loaded('pdo_sqlite')) {
+            $this->markTestSkipped('The pdo_sqlite extension is not loaded.');
+        }
+
         // the classes the examples assume
         eval(
             <<<'PHP'
