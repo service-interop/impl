@@ -153,7 +153,7 @@ class Container implements IocContainer
         $building = [];
 
         foreach ($this->resolving as $key => $resolving) {
-            if ($this->onCallStack($key)) {
+            if ($this->isOnCallStack($key)) {
                 $building += $resolving;
             }
         }
@@ -184,7 +184,7 @@ class Container implements IocContainer
         $depths = [];
 
         foreach (array_keys($this->resolving) as $key) {
-            if ($this->onCallStack($key)) {
+            if ($this->isOnCallStack($key)) {
                 $fiber = ($this->fibers[$key] ?? null)?->get();
 
                 $depths[$key] = $current === null
@@ -227,7 +227,7 @@ class Container implements IocContainer
      * fiber's record is only while that fiber is running, not while it is
      * suspended.
      */
-    protected function onCallStack(int $key) : bool
+    protected function isOnCallStack(int $key) : bool
     {
         if ($key === spl_object_id($this)) {
             // an event loop waiting beneath the build runs fibers not part of it
