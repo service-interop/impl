@@ -58,7 +58,7 @@ class LifetimeCheckingContainer extends Container
 
         // the innermost SINGLETON is the one that would retain it
         for ($i = count($path) - 1; $i >= 0; $i --) {
-            $lifetime = $this->definitionFor($path[$i])->getLifetime();
+            $lifetime = $this->getOrNewDefinition($path[$i])->getLifetime();
 
             // a SCOPED build nearer than any SINGLETON can retain it
             if ($lifetime === ServiceLifetime::SCOPED) {
@@ -70,7 +70,7 @@ class LifetimeCheckingContainer extends Container
 
                 foreach (array_slice($path, $i) as $name) {
                     $chain[] = "{$name} ("
-                        . $this->definitionFor($name)->getLifetime()
+                        . $this->getOrNewDefinition($name)->getLifetime()
                         . ')';
                 }
 
@@ -101,7 +101,7 @@ class LifetimeCheckingContainer extends Container
     {
         // a failure here would replace the build's own
         try {
-            $definition = $this->definitionFor($serviceName);
+            $definition = $this->getOrNewDefinition($serviceName);
         } catch (Throwable) {
             return false;
         }
@@ -128,6 +128,6 @@ class LifetimeCheckingContainer extends Container
     {
         return $this->services->hasInstance($serviceName)
             ? $this->services->getInstanceLifetime($serviceName)
-            : $this->definitionFor($serviceName)->getLifetime();
+            : $this->getOrNewDefinition($serviceName)->getLifetime();
     }
 }

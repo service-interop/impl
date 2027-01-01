@@ -63,7 +63,7 @@ class Container implements IocContainer
         }
 
         try {
-            $definition = $this->definitionFor($serviceName);
+            $definition = $this->getOrNewDefinition($serviceName);
         } catch (ServiceThrowable) {
             // a registry that refuses the name leaves getService() nothing to build
             return false;
@@ -115,7 +115,7 @@ class Container implements IocContainer
         $this->startResolving($serviceName);
 
         try {
-            $definition = $this->definitionFor($serviceName);
+            $definition = $this->getOrNewDefinition($serviceName);
             $service = $definition->buildInstance($this);
         } finally {
             $this->stopResolving($serviceName);
@@ -256,7 +256,7 @@ class Container implements IocContainer
     /**
      * @param non-empty-string $serviceName
      */
-    protected function definitionFor(string $serviceName) : ServiceDefinition
+    protected function getOrNewDefinition(string $serviceName) : ServiceDefinition
     {
         // an unknown name gets a definition that is not retained
         return $this->services->hasDefinition($serviceName)
