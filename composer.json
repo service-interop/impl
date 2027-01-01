@@ -16,7 +16,7 @@
     "require": {
         "php": ">=8.4",
         "ioc-interop/interface": "^1.0",
-        "service-interop/interface": "1.x@dev"
+        "service-interop/interface": "^1.0"
     },
     "autoload": {
         "psr-4" : {
