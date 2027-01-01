@@ -11,6 +11,7 @@ use RuntimeException;
 use ServiceInterop\Impl\Fake\FakeAbstractService;
 use ServiceInterop\Impl\Fake\FakeCurrentUserProvider;
 use ServiceInterop\Impl\Fake\FakeService;
+use ServiceInterop\Impl\Fake\FakeThrowingService;
 use ServiceInterop\Impl\Fake\FakeUnloadedService;
 use ServiceInterop\Interface\ServiceDefinition;
 use ServiceInterop\Interface\ServiceLifetime;
@@ -670,6 +671,24 @@ class LifetimeCheckingContainerTest extends \PHPUnit\Framework\TestCase
 
         $e = $this->assertCaptive('app', 'app (SINGLETON) -> user (SCOPED)');
         $this->assertSame($failure, $e->getPrevious());
+    }
+
+    public function testThrowingScopedConstructorIsTheCaptiveErrorsPrevious() : void
+    {
+        $this->define(
+            'app',
+            ServiceLifetime::SINGLETON,
+            FakeThrowingService::class,
+        );
+
+        $e = $this->assertCaptive(
+            'app',
+            'app (SINGLETON) -> '
+                . FakeThrowingService::class
+                . ' (SCOPED by default)',
+        );
+
+        $this->assertSame('constructor failed', $e->getPrevious()?->getMessage());
     }
 
     public function testCycleFromTheSingletonIsTheCaptiveErrorsPrevious() : void
