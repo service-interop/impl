@@ -17,12 +17,12 @@ class LifetimeCheckingContainer extends Container
     /**
      * @param non-empty-string $serviceName
      */
-    protected function serviceFor(string $serviceName) : object
+    protected function getOrNewService(string $serviceName) : object
     {
         $chain = $this->captiveChain($serviceName);
 
         try {
-            $service = parent::serviceFor($serviceName);
+            $service = parent::getOrNewService($serviceName);
         } catch (Throwable $e) {
             // a name it cannot build at all fails on its own
             if ($chain === null || ! $this->canBuild($serviceName)) {

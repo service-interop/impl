@@ -87,7 +87,7 @@ class Container implements IocContainer
     {
         try {
             $finalName = $this->services->getAlias($serviceName);
-            return $this->serviceFor($finalName);
+            return $this->getOrNewService($finalName);
         } catch (IocThrowable $e) {
             throw $e;
         } catch (Throwable $e) {
@@ -100,7 +100,7 @@ class Container implements IocContainer
      *
      * @param non-empty-string $serviceName
      */
-    protected function serviceFor(string $serviceName) : object
+    protected function getOrNewService(string $serviceName) : object
     {
         return $this->services->hasInstance($serviceName)
             ? $this->services->getInstance($serviceName)
