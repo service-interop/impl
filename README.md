@@ -14,6 +14,8 @@ composer require service-interop/impl
 
 ## Usage
 
+### Registering services
+
 Register services in a [_ServiceProvider_][] of your own:
 
 ```php
@@ -69,6 +71,8 @@ class AppProvider implements ServiceProvider
 Since `getService()` returns `object`, the factory fetches `PDO` through a
 helper that checks its class before passing it to the constructor.
 
+### Getting a container
+
 Give the providers to a `ContainerFactory`, which runs them once, and ask it
 for a container for each request:
 
@@ -83,6 +87,8 @@ $users = $ioc->getService('users');
 $logger = $ioc->getService(Logger::class);
 ```
 
+### Lifetimes
+
 A definition's lifetime sets which calls share the service it builds:
 
 - `SCOPED`, the default: calls to any container from the same factory, until the
@@ -95,6 +101,8 @@ A definition's lifetime sets which calls share the service it builds:
 The containers share the factory's registry, so a factory serves one request
 at a time.
 
+### Classes without a factory
+
 A definition without a factory calls the constructor of its class, or of the
 service name as a class, with no arguments, so a class whose constructor
 requires arguments fails to build. `hasService()` still returns true for that
@@ -102,6 +110,8 @@ class, since a subclass may autowire it. To autowire, extend `Definition` and
 override `newInstanceOf()`, then extend `Services` so that `newDefinition()`
 returns that subclass, built for `$this->getAlias($serviceName)` so that the
 registry still follows aliases.
+
+## Errors
 
 The registry and definitions throw a `ServiceException`. While a definition
 builds a service, an error from the factory, an extender, the constructor, the
@@ -123,34 +133,7 @@ try {
 A circular dependency throws a `ContainerException` that names the path, as in
 `Circular service dependency: A -> B -> A`.
 
-Each fiber has its own record of the services it is building, so two fibers can
-build the same service at once. A build also checks the records of fibers still
-running beneath it, so it detects a cycle through a fiber it started.
-
-A build inside a fiber does not check the record kept outside any fiber, because
-an event loop waiting there, as Revolt's does, starts fibers that are not part
-of that build. A waiting build, in a suspended fiber or in such an event loop,
-is not counted in any cycle: a cycle through a task it waits on goes undetected,
-and each such task starts the build again. A cycle through a fiber that a build
-outside any fiber starts, and that does not wait, is detected one build later. A
-clone or an unserialized copy starts with an empty record, so it does not see a
-build in progress, and a cycle through a clone goes undetected.
-
-Swoole coroutines are not PHP fibers, so they all share the record kept outside
-any fiber. While one coroutine waits in a build, another that fetches the same
-service gets a `ContainerException` for a circular dependency. Under a
-`LifetimeCheckingContainer`, one that fetches a `SCOPED` service while another
-builds a `SINGLETON` gets one for a captive dependency. Giving each coroutine
-its own container over one shared registry keeps their records apart, and the
-registry still shares `SINGLETON` instances.
-
-If another fiber, or the build itself, sets an instance under a shared service's
-name while the service is being built, the container keeps that instance and
-discards the object the build returns. If that instance was set with a lifetime
-other than the definition's, that `getService()` call throws a
-`ContainerException`, but the instance stays set and later calls return it. If
-the name becomes an alias during the build, the container throws a
-`ContainerException`.
+## Checking lifetimes
 
 To check lifetimes, such as while developing or in tests, use a
 `LifetimeCheckingContainerFactory` in place of the `ContainerFactory`:
@@ -187,6 +170,37 @@ or `TRANSIENT` lifetime clears the error. A `SINGLETON` can still reach a
 that fetch happens outside any build. The check covers only the builds in the
 fiber that fetches the service, so a fiber that a `SINGLETON`'s factory starts
 or resumes is not checked against that `SINGLETON`.
+
+## Fibers and coroutines
+
+Each fiber has its own record of the services it is building, so two fibers can
+build the same service at once. A build also checks the records of fibers still
+running beneath it, so it detects a cycle through a fiber it started.
+
+A build inside a fiber does not check the record kept outside any fiber, because
+an event loop waiting there, as Revolt's does, starts fibers that are not part
+of that build. A waiting build, in a suspended fiber or in such an event loop,
+is not counted in any cycle: a cycle through a task it waits on goes undetected,
+and each such task starts the build again. A cycle through a fiber that a build
+outside any fiber starts, and that does not wait, is detected one build later. A
+clone or an unserialized copy starts with an empty record, so it does not see a
+build in progress, and a cycle through a clone goes undetected.
+
+Swoole coroutines are not PHP fibers, so they all share the record kept outside
+any fiber. While one coroutine waits in a build, another that fetches the same
+service gets a `ContainerException` for a circular dependency. Under a
+`LifetimeCheckingContainer`, one that fetches a `SCOPED` service while another
+builds a `SINGLETON` gets one for a captive dependency. Giving each coroutine
+its own container over one shared registry keeps their records apart, and the
+registry still shares `SINGLETON` instances.
+
+If another fiber, or the build itself, sets an instance under a shared service's
+name while the service is being built, the container keeps that instance and
+discards the object the build returns. If that instance was set with a lifetime
+other than the definition's, that `getService()` call throws a
+`ContainerException`, but the instance stays set and later calls return it. If
+the name becomes an alias during the build, the container throws a
+`ContainerException`.
 
 ## Classes
 
