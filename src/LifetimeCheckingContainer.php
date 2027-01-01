@@ -48,7 +48,7 @@ class LifetimeCheckingContainer extends Container
      */
     protected function captiveChain(string $serviceName) : ?array
     {
-        if ($this->lifetimeOf($serviceName) !== ServiceLifetime::SCOPED) {
+        if ($this->getServiceLifetime($serviceName) !== ServiceLifetime::SCOPED) {
             return null;
         }
 
@@ -124,7 +124,7 @@ class LifetimeCheckingContainer extends Container
      *
      * @param non-empty-string $serviceName
      */
-    protected function lifetimeOf(string $serviceName) : string
+    protected function getServiceLifetime(string $serviceName) : string
     {
         return $this->services->hasInstance($serviceName)
             ? $this->services->getInstanceLifetime($serviceName)
