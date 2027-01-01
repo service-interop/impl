@@ -79,7 +79,7 @@ class Services implements ServiceRegistry
             throw ServiceException::transientInstance($serviceName);
         }
 
-        $lifetime = Lifetime::validOrThrow($lifetime);
+        Lifetime::assertValid($lifetime);
         $current = $this->lifetimes[$serviceName] ?? $lifetime;
 
         if ($current !== $lifetime) {

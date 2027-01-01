@@ -182,7 +182,8 @@ class Definition implements ServiceDefinition
      */
     public function setLifetime(string $lifetime) : static
     {
-        $this->lifetime = Lifetime::validOrThrow($lifetime);
+        Lifetime::assertValid($lifetime);
+        $this->lifetime = $lifetime;
         return $this;
     }
 
