@@ -195,7 +195,7 @@ class Definition implements ServiceDefinition
         $service = $this->instantiate($ioc);
 
         foreach ($this->getExtenders() as $extender) {
-            $result = $this->callExtender($extender, $ioc, $service);
+            $result = $this->runExtender($extender, $ioc, $service);
 
             if (is_object($result)) {
                 $service = $result;
@@ -214,7 +214,7 @@ class Definition implements ServiceDefinition
             );
         }
 
-        $service = $this->callFactory($this->getFactory(), $ioc);
+        $service = $this->runFactory($this->getFactory(), $ioc);
 
         if (! is_object($service)) {
             throw ServiceException::cannotBuild(
@@ -229,7 +229,7 @@ class Definition implements ServiceDefinition
     /**
      * PHP does not enforce the factory's return type, so the result is mixed.
      */
-    protected function callFactory(callable $factory, IocContainer $ioc) : mixed
+    protected function runFactory(callable $factory, IocContainer $ioc) : mixed
     {
         return $factory($ioc);
     }
@@ -238,7 +238,7 @@ class Definition implements ServiceDefinition
      * Passes copies, so a by-reference parameter cannot replace the service
      * or the container.
      */
-    protected function callExtender(
+    protected function runExtender(
         callable $extender,
         IocContainer $ioc,
         object $service,
